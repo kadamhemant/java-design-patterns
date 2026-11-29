@@ -1,0 +1,157 @@
+---
+title: Visitor
+slug: visitor
+category: behavioral
+order: 22
+difficulty: advanced
+intent: Represent an operation to be performed on the elements of an object structure, letting you define a new operation without changing the classes of the elements on which it operates.
+related: [composite, iterator, interpreter]
+javaPackage: dp.behavioral.visitor
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeExporter from '../../../../examples/src/main/java/dp/behavioral/visitor/BeforeExporter.java?raw';
+import shape from '../../../../examples/src/main/java/dp/behavioral/visitor/Shape.java?raw';
+import shapeVisitor from '../../../../examples/src/main/java/dp/behavioral/visitor/ShapeVisitor.java?raw';
+import circle from '../../../../examples/src/main/java/dp/behavioral/visitor/Circle.java?raw';
+import rectangle from '../../../../examples/src/main/java/dp/behavioral/visitor/Rectangle.java?raw';
+import triangle from '../../../../examples/src/main/java/dp/behavioral/visitor/Triangle.java?raw';
+import areaVisitor from '../../../../examples/src/main/java/dp/behavioral/visitor/AreaVisitor.java?raw';
+import jsonVisitor from '../../../../examples/src/main/java/dp/behavioral/visitor/JsonExportVisitor.java?raw';
+import modernShapes from '../../../../examples/src/main/java/dp/behavioral/visitor/ModernShapes.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/visitor/Demo.java?raw';
+
+## Intent
+
+Visitor moves an **operation** out of the classes it works on and into a separate **visitor** object. You can then add new operations (area, JSON export, rendering) without editing the element classes, as long as the set of element types stays stable.
+
+## Problem
+
+You have shapes (circle, rectangle, triangle) and need several operations on them: area, JSON export, drawing. There are two obvious ways, and both hurt:
+
+- **Put every operation inside every shape.** Shape classes become a dumping ground for unrelated code, and each new operation touches all of them.
+- **Use `instanceof` chains outside.** The compiler does not warn when a new shape is added: in the demo a triangle silently returns an area of `0`.
+
+## Solution
+
+1. Give every element one method, `accept(visitor)`, that calls back the visitor method for its **own concrete type**: `visitor.visitCircle(this)`. This is **double dispatch**: the call is resolved by the element's type and the visitor's type.
+2. Declare `ShapeVisitor<R>` with one `visit...` method per element type.
+3. Write each operation as a visitor class: `AreaVisitor`, `JsonExportVisitor`. The generic `R` lets each return a different type.
+4. To traverse a structure, call `shape.accept(visitor)` on each element.
+
+A new operation is a new visitor class. A new element type forces every visitor to add a method, and the compiler tells you.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Visitor pattern"
+  code={`classDiagram
+  class Shape {
+    <<interface>>
+    +accept(visitor) R
+  }
+  class Circle {
+    +accept(visitor) R
+  }
+  class Rectangle {
+    +accept(visitor) R
+  }
+  class Triangle {
+    +accept(visitor) R
+  }
+  class ShapeVisitor {
+    <<interface>>
+    +visitCircle(circle) R
+    +visitRectangle(rectangle) R
+    +visitTriangle(triangle) R
+  }
+  class AreaVisitor
+  class JsonExportVisitor
+  Shape <|.. Circle
+  Shape <|.. Rectangle
+  Shape <|.. Triangle
+  ShapeVisitor <|.. AreaVisitor
+  ShapeVisitor <|.. JsonExportVisitor
+  Shape ..> ShapeVisitor : accept calls back
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: double dispatch when a circle accepts a visitor"
+  code={`sequenceDiagram
+  participant Client
+  participant C as Circle
+  participant V as AreaVisitor
+  Client->>C: accept(visitor)
+  C->>V: visitCircle(this)
+  V-->>C: area
+  C-->>Client: area
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeExporter.java', code: beforeExporter },
+    { label: 'After: element', filename: 'Shape.java', code: shape },
+    { label: 'After: visitor', filename: 'ShapeVisitor.java', code: shapeVisitor },
+    { label: 'After: circle', filename: 'Circle.java', code: circle },
+    { label: 'After: rectangle', filename: 'Rectangle.java', code: rectangle },
+    { label: 'After: triangle', filename: 'Triangle.java', code: triangle },
+    { label: 'After: area', filename: 'AreaVisitor.java', code: areaVisitor },
+    { label: 'After: JSON', filename: 'JsonExportVisitor.java', code: jsonVisitor },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.visitor.Demo
+```
+
+You should see the wrong triangle area from the `instanceof` version, then two visitors computing area and JSON over the same shapes, then the sealed-switch version.
+
+## Real-world Java usage
+
+- **`java.nio.file.FileVisitor` and `Files.walkFileTree`**: you supply `visitFile` and `preVisitDirectory`; the walker does the traversal.
+- **`javax.lang.model.element.ElementVisitor`** (annotation processing) and **`com.sun.source.tree.TreeVisitor`** (compiler tree API): operations over a syntax tree.
+- **ASM `ClassVisitor`, Eclipse JDT `ASTVisitor`**: classic bytecode and AST tooling.
+- **`javax.lang.model.util.SimpleTypeVisitor`**: a base class for visitors over the closed set of Java type kinds.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Add new operations without modifying element classes (open/closed for operations).
+- Related behavior is kept together in one visitor instead of scattered across classes.
+- Visitors can carry state while traversing (totals, output buffers) and return typed results.
+
+**Cons**
+
+- Adding a new element type is expensive: every visitor must change.
+- Elements must expose enough of their state for visitors to work.
+- Double dispatch is confusing the first time you read it.
+
+**When not to use**
+
+- When the element hierarchy changes often but operations do not: normal polymorphic methods fit better.
+- When you have only one operation: just write a method.
+- When a sealed hierarchy and a `switch` are available (see the twist below).
+
+## Modern Java twist
+
+With a `sealed interface` and records, the compiler knows every permitted subtype. A pattern-matching `switch` over it needs no `accept` method, no visitor interface, and no `default` branch: if you add a new record the switch stops compiling until you handle it. You get Visitor's safety in a single function.
+
+<CodeTabs
+  tabs={[{ label: 'Sealed + switch', filename: 'ModernShapes.java', code: modernShapes }]}
+/>
+
+Classic Visitor still wins when the hierarchy is open (library code, plug-ins) or when you want to package an operation with its own state as an object.
+
+## Related patterns
+
+- [Composite](/patterns/composite/): visitors are the standard way to run operations over a composite tree.
+- [Iterator](/patterns/iterator/): hands out the elements; Visitor decides what to do with each type of element.
+- [Interpreter](/patterns/interpreter/): evaluating a syntax tree is often written as a visitor (or a sealed switch).

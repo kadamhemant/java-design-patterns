@@ -1,0 +1,17 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { url } from '../lib/url';
+---
+
+<BaseLayout title="Page not found">
+  <div class="prose not-found">
+    <p class="big">404</p>
+    <h1>Page not found</h1>
+    <p>That page does not exist (yet). Try the roadmap, the cheatsheet or the comparisons.</p>
+    <div class="btn-row" style="justify-content:center">
+      <a class="btn" href={url('/')}>Roadmap</a>
+      <a class="btn secondary" href={url('/cheatsheet/')}>Cheatsheet</a>
+      <a class="btn secondary" href={url('/compare/')}>Compare</a>
+    </div>
+  </div>
+</BaseLayout>

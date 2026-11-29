@@ -1,0 +1,143 @@
+---
+title: Factory Method
+slug: factory-method
+category: creational
+order: 2
+difficulty: beginner
+intent: Define an interface for creating an object, but let subclasses decide which class to instantiate.
+aka: [Virtual Constructor]
+related: [abstract-factory, template-method, prototype, singleton]
+javaPackage: dp.creational.factorymethod
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import naiveService from '../../../../examples/src/main/java/dp/creational/factorymethod/NaiveNotificationService.java?raw';
+import notifier from '../../../../examples/src/main/java/dp/creational/factorymethod/Notifier.java?raw';
+import emailNotifier from '../../../../examples/src/main/java/dp/creational/factorymethod/EmailNotifier.java?raw';
+import smsNotifier from '../../../../examples/src/main/java/dp/creational/factorymethod/SmsNotifier.java?raw';
+import notificationService from '../../../../examples/src/main/java/dp/creational/factorymethod/NotificationService.java?raw';
+import emailService from '../../../../examples/src/main/java/dp/creational/factorymethod/EmailNotificationService.java?raw';
+import smsService from '../../../../examples/src/main/java/dp/creational/factorymethod/SmsNotificationService.java?raw';
+import demo from '../../../../examples/src/main/java/dp/creational/factorymethod/Demo.java?raw';
+import notifiers from '../../../../examples/src/main/java/dp/creational/factorymethod/Notifiers.java?raw';
+
+## Intent
+
+Factory Method moves the `new` out of the code that *uses* an object and into an overridable method. A base class describes a workflow and calls `createNotifier()`; each subclass decides which concrete class that call returns. The workflow never learns which one it got.
+
+## Problem
+
+Your app sends notifications. The first version had one `NaiveNotificationService.notifyUser(channel, ...)` method with an `if/else` chain: `"email"` builds an `EmailNotifier`, `"sms"` builds an `SmsNotifier`.
+
+- The service is **coupled to every concrete class**, so it cannot compile without all of them.
+- Adding a push channel means **editing the service** (and every other method with the same chain), which risks breaking the channels that already work.
+- You cannot test the service with a fake notifier unless you edit its source.
+
+## Solution
+
+Separate "what to do" from "which object to use":
+
+1. Define a **product interface** (`Notifier`) that all channels implement.
+2. Put the shared workflow in an abstract **creator** (`NotificationService`), and declare one abstract method, the **factory method** `createNotifier()`.
+3. Make one **concrete creator** per variant (`EmailNotificationService`, `SmsNotificationService`) that overrides the factory method with a single `new`.
+
+Now adding push is a new class, not an edit to existing code (the open/closed principle). Tests can subclass the creator and return a fake.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Factory Method pattern"
+  code={`classDiagram
+  class Notifier {
+    <<interface>>
+    +send(to, message) String
+  }
+  class EmailNotifier
+  class SmsNotifier
+  class NotificationService {
+    <<abstract>>
+    #createNotifier() Notifier
+    +notifyUser(to, message) String
+  }
+  class EmailNotificationService {
+    #createNotifier() Notifier
+  }
+  class SmsNotificationService {
+    #createNotifier() Notifier
+  }
+  Notifier <|.. EmailNotifier
+  Notifier <|.. SmsNotifier
+  NotificationService <|-- EmailNotificationService
+  NotificationService <|-- SmsNotificationService
+  NotificationService ..> Notifier : uses
+  EmailNotificationService ..> EmailNotifier : creates
+  SmsNotificationService ..> SmsNotifier : creates
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'NaiveNotificationService.java', code: naiveService },
+    { label: 'After: Product', filename: 'Notifier.java', code: notifier },
+    { label: 'After: Email', filename: 'EmailNotifier.java', code: emailNotifier },
+    { label: 'After: SMS', filename: 'SmsNotifier.java', code: smsNotifier },
+    { label: 'After: Creator', filename: 'NotificationService.java', code: notificationService },
+    { label: 'After: Email creator', filename: 'EmailNotificationService.java', code: emailService },
+    { label: 'After: SMS creator', filename: 'SmsNotificationService.java', code: smsService },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.creational.factorymethod.Demo
+```
+
+You should see the `if/else` version reject a new `push` channel, then the same `notifyUser` code producing an e-mail receipt or a truncated SMS depending only on which creator subclass runs it.
+
+## Real-world Java usage
+
+- **`Calendar.getInstance()`**, **`NumberFormat.getInstance()`**, **`Charset.forName()`**: static factory methods that return a subtype chosen from locale or arguments. (Strictly these are *static factory methods*, the simpler cousin of the pattern.)
+- **`Collection.iterator()`**: each collection (`ArrayList`, `HashSet`, ...) overrides it to return its own `Iterator`. This is the textbook GoF form: a method whose job is to create a product.
+- **`List.of(...)`, `Optional.of(...)`, `Path.of(...)`**: factory methods hiding which implementation class is used.
+- **Spring**: `@Bean` methods in `@Configuration` classes, and `FactoryBean`, are factories the container calls to create objects.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- The creator is decoupled from concrete products: add a variant without touching working code.
+- The single creation point is easy to find, and easy to replace in tests.
+- Shared workflow lives in one place (the base class) while only the `new` varies.
+
+**Cons**
+
+- Needs a subclass per variant, which can mean many small classes.
+- The creator hierarchy runs parallel to the product hierarchy, so there is more indirection to read.
+- Choosing *which* creator to instantiate is still a decision somewhere (often one `switch` at the edge of the app).
+
+**When not to use**
+
+- When there is only one concrete product and no realistic second one.
+- When a plain constructor, a static factory method, or a `Supplier` already does the job.
+- When you must create *families* of related objects that belong together: use [Abstract Factory](/patterns/abstract-factory/).
+
+## Modern Java twist
+
+Subclassing is heavy when the only thing that varies is one constructor call. Because `Notifier` has a single method, a lambda can be a product, and a `Supplier` (or a constructor reference like `EmailNotifier::new`) can be the factory method. A lookup table plus one static factory method replaces both the `if/else` chain and the subclass-per-channel.
+
+<CodeTabs
+  tabs={[{ label: 'Static factory + lambdas', filename: 'Notifiers.java', code: notifiers }]}
+/>
+
+The trade-off: you lose the inherited *workflow* hook (the template-method part), so use it when only construction varies.
+
+## Related patterns
+
+- [Abstract Factory](/patterns/abstract-factory/): often built from several factory methods; creates whole families of products.
+- [Template Method](/patterns/template-method/): `notifyUser` is a template method that calls the factory method as one of its steps.
+- [Prototype](/patterns/prototype/): an alternative that creates objects by copying instead of by subclassing a creator.
+- [Singleton](/patterns/singleton/): a concrete creator is often a Singleton.

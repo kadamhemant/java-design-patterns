@@ -1,0 +1,135 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ProgressBar from '../components/ProgressBar.astro';
+import { getSortedPatterns, groupByCategory } from '../lib/patterns';
+import { url } from '../lib/url';
+
+const patterns = await getSortedPatterns();
+const groups = groupByCategory(patterns);
+const first = patterns[0];
+const order = patterns.map((p) => p.data.slug);
+---
+
+<BaseLayout title="Java Design Patterns">
+  <div class="prose">
+    <section class="hero">
+      <h1>Learn the 23 GoF design patterns in Java</h1>
+      <p>
+        Each page explains the problem, the idea, a UML diagram and runnable Java code taken straight from the
+        <code>examples/</code> project.
+      </p>
+      <ProgressBar large />
+
+      <div class="continue-box" id="continue-box" data-order={order.join(',')}>
+        {
+          first && (
+            <a class="btn" id="continue-link" href={url(`/patterns/${first.data.slug}/`)}>
+              Start with {first.data.title} →
+            </a>
+          )
+        }
+      </div>
+    </section>
+
+    <section class="howto" aria-labelledby="howto-h">
+      <h2 id="howto-h">How to use this site</h2>
+      <ol>
+        <li><strong>Read the page</strong>: the problem, the solution and the UML diagram.</li>
+        <li>
+          <strong>Run the Demo</strong>: <code>cd examples &amp;&amp; mvn -q compile exec:java -Dexec.mainClass=dp.&lt;category&gt;.&lt;pattern&gt;.Demo</code>
+          (the exact command is on every page) and compare the "before" and "after" output.
+        </li>
+        <li><strong>Read the test</strong>: each pattern has a JUnit 5 test in <code>examples/src/test</code> that pins down its key property.</li>
+        <li><strong>Mark it as learned</strong>: the button at the bottom of each page. Progress is saved in your browser only.</li>
+      </ol>
+    </section>
+
+    <div class="quick-links">
+      <a class="card" href={url('/cheatsheet/')}>
+        <h3>Cheatsheet</h3>
+        <p>All 23 patterns in one filterable, printable table, with a JDK example for each.</p>
+      </a>
+      <a class="card" href={url('/compare/')}>
+        <h3>Compare patterns</h3>
+        <p>Adapter vs Decorator vs Proxy vs Facade, Strategy vs State, and other commonly confused sets.</p>
+      </a>
+    </div>
+
+    <h2>Suggested learning path</h2>
+    <p>Follow the numbers from top to bottom: earlier patterns make later ones easier to understand.</p>
+    {
+      groups.map((g) => (
+        <section class="roadmap-group">
+          <h3>
+            {g.label} <small>{g.blurb}</small>
+          </h3>
+          <ol class={`roadmap ${g.id}`}>
+            {g.patterns.map((p) => (
+              <li data-slug={p.data.slug}>
+                <a href={url(`/patterns/${p.data.slug}/`)}>
+                  <span class="n">{p.data.order}</span>
+                  <span class="t">
+                    {p.data.title}
+                    <span class="i">{p.data.intent}</span>
+                  </span>
+                  <span class="badge diff sm">{p.data.difficulty}</span>
+                  <span class="check" data-check={p.data.slug} role="img" aria-label="learned">
+                    ✓
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))
+    }
+
+    <div class="reset-row no-print">
+      <p>
+        Progress lives only in this browser (localStorage).
+        <button type="button" class="btn danger" id="reset-progress">Reset progress</button>
+      </p>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { onProgress, firstUnlearned, resetProgress } from '../scripts/progress';
+  import { url } from '../lib/url';
+
+  const box = document.getElementById('continue-box');
+  const link = document.getElementById('continue-link') as HTMLAnchorElement | null;
+  const order = (box?.dataset.order ?? '').split(',').filter(Boolean);
+  const titles = new Map<string, string>();
+  document.querySelectorAll<HTMLElement>('.roadmap li[data-slug]').forEach((li) => {
+    titles.set(li.dataset.slug ?? '', li.querySelector('.t')?.firstChild?.textContent?.trim() ?? '');
+  });
+  const startHref = link?.getAttribute('href') ?? '';
+  const startText = link?.textContent ?? '';
+
+  function render() {
+    const next = firstUnlearned(order);
+    const anyDone = next !== order[0]; // highlight only once the learner has started
+    document.querySelectorAll<HTMLElement>('.roadmap li[data-slug]').forEach((li) => {
+      li.classList.toggle('is-next', li.dataset.slug === next && anyDone);
+    });
+    if (!link) return;
+    if (next === null) {
+      link.href = url('/cheatsheet/');
+      link.textContent = 'All 23 learned. Review with the cheatsheet →';
+    } else if (next === order[0]) {
+      link.href = startHref;
+      link.textContent = startText;
+    } else {
+      link.href = url(`/patterns/${next}/`);
+      link.textContent = `Continue where you left off: ${titles.get(next) || next} →`;
+    }
+  }
+
+  document.getElementById('reset-progress')?.addEventListener('click', () => {
+    if (window.confirm('Reset all progress? This clears every "learned" mark in this browser.')) {
+      resetProgress();
+    }
+  });
+  onProgress(render);
+</script>

@@ -1,0 +1,136 @@
+---
+title: Builder
+slug: builder
+category: creational
+order: 3
+difficulty: beginner
+intent: Separate the construction of a complex object from its representation, so the same construction process can create different representations.
+related: [abstract-factory, composite, prototype]
+javaPackage: dp.creational.builder
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import naivePizza from '../../../../examples/src/main/java/dp/creational/builder/NaivePizza.java?raw';
+import pizza from '../../../../examples/src/main/java/dp/creational/builder/Pizza.java?raw';
+import director from '../../../../examples/src/main/java/dp/creational/builder/PizzaDirector.java?raw';
+import demo from '../../../../examples/src/main/java/dp/creational/builder/Demo.java?raw';
+import pizzaOrder from '../../../../examples/src/main/java/dp/creational/builder/PizzaOrder.java?raw';
+
+## Intent
+
+Builder constructs a complex object **step by step** and hands you the finished result only when it is complete and valid. You name each option as you set it, optional parts can be skipped, and the finished object can be immutable.
+
+## Problem
+
+A pizza has a size, a crust, extra cheese, and a list of toppings. The naive class answers with **telescoping constructors**, one overload per combination of options:
+
+- `new NaivePizza("large", "thin", true, false, true)`: which `boolean` is cheese and which is mushrooms? The compiler cannot tell you when you swap them.
+- Overloads multiply as options are added; most callers need only a few of them.
+- Setters let you create a half-built object and change it later, so it can never be safely shared between threads.
+
+## Solution
+
+Move construction into a separate **builder** object:
+
+1. Give the product a **private constructor** that takes the builder.
+2. Offer one **fluent method per option** (`size("large")`, `topping("olives")`) that stores a value and returns `this`.
+3. End with `build()`, which **validates** once and creates the immutable product (copying any mutable lists defensively).
+4. Optionally add a **director** that knows popular recipes, such as `margherita()`, by calling the builder in a fixed order.
+
+Call sites now read like a sentence, defaults are sensible, and invalid combinations fail at `build()` instead of surfacing later.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Builder pattern"
+  code={`classDiagram
+  class Pizza {
+    -size String
+    -crust String
+    -extraCheese boolean
+    -toppings List
+    -Pizza(builder)
+    +builder() Builder$
+  }
+  class Builder {
+    +size(s) Builder
+    +crust(c) Builder
+    +extraCheese() Builder
+    +topping(t) Builder
+    +build() Pizza
+  }
+  class PizzaDirector {
+    +margherita(size) Pizza$
+    +meatLovers(size) Pizza$
+  }
+  Pizza *-- Builder : nested class
+  Builder ..> Pizza : creates
+  PizzaDirector ..> Builder : calls steps in order
+  class Client
+  Client ..> Builder : fluent calls
+  Client ..> PizzaDirector : or uses a recipe
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'NaivePizza.java', code: naivePizza },
+    { label: 'After', filename: 'Pizza.java', code: pizza },
+    { label: 'After: Director', filename: 'PizzaDirector.java', code: director },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.creational.builder.Demo
+```
+
+You should see the ambiguous telescoping call (and a mutation after creation), then the fluent builder with named options and a build that fails validation before any object exists.
+
+## Real-world Java usage
+
+- **`StringBuilder`**: assembles a string step by step with `append(...)`, then `toString()` yields the finished immutable `String`.
+- **`HttpRequest.newBuilder()`** (`java.net.http`): `HttpRequest.newBuilder(uri).header(...).timeout(...).GET().build()` produces an immutable request.
+- **`Stream.builder()`**, **`Locale.Builder`**, **`ProcessBuilder`**, **`Calendar.Builder`**: more JDK builders.
+- **Spring**: `UriComponentsBuilder`, `MockMvcRequestBuilders`, and `RestClient.builder()`. Libraries such as Lombok (`@Builder`) generate the boilerplate for you.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Readable call sites: each value is labelled, no mystery `true, false, true`.
+- The product can be **immutable** and always fully valid, because validation happens in `build()`.
+- Handles many optional parameters without an explosion of constructors.
+- The same construction steps can build different representations.
+
+**Cons**
+
+- More code: a builder class (or generated code) for every product.
+- A builder is a mutable helper; reuse and sharing between threads needs care.
+- Required fields are only checked at runtime, in `build()`, not by the compiler.
+
+**When not to use**
+
+- When the object has two or three simple fields: a constructor, or a record, is clearer.
+- When all parameters are required: a constructor or a static factory already enforces them at compile time.
+- When objects are created in hot loops and the extra allocation matters.
+
+## Modern Java twist
+
+A **record** is already immutable and validates in its compact constructor, so for small value objects you can skip the separate builder class. Add static factories for the required fields and `with...` methods that return a *new* record: the chain reads like a builder, but there is no mutable helper object at all.
+
+<CodeTabs
+  tabs={[{ label: 'Record with withers', filename: 'PizzaOrder.java', code: pizzaOrder }]}
+/>
+
+Each `with...` call copies the record, which is perfectly fine for a handful of fields. For records with many components or heavy validation, a classic builder is still the better fit.
+
+## Related patterns
+
+- [Abstract Factory](/patterns/abstract-factory/): returns a product in one call, whereas Builder assembles it in steps.
+- [Composite](/patterns/composite/): builders are often used to assemble composite trees.
+- [Prototype](/patterns/prototype/): another way to create complex objects, by copying a configured one.

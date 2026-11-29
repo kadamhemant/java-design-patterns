@@ -1,0 +1,26 @@
+---
+import { render } from 'astro:content';
+import PatternLayout from '../../layouts/PatternLayout.astro';
+import { getSortedPatterns, resolveRelated } from '../../lib/patterns';
+
+export async function getStaticPaths() {
+  const patterns = await getSortedPatterns();
+  // Build-time check: warn about `related` slugs that do not resolve to a page.
+  for (const p of patterns) {
+    for (const r of resolveRelated(p.data.related, patterns)) {
+      if (!r.exists) console.warn(`[patterns] ${p.data.slug}: related slug "${r.slug}" does not exist`);
+    }
+  }
+  return patterns.map((entry, i) => ({
+    params: { slug: entry.data.slug },
+    props: { entry, prev: patterns[i - 1], next: patterns[i + 1] },
+  }));
+}
+
+const { entry, prev, next } = Astro.props;
+const { Content } = await render(entry);
+---
+
+<PatternLayout pattern={entry} prev={prev} next={next}>
+  <Content />
+</PatternLayout>

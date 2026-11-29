@@ -1,0 +1,152 @@
+---
+title: State
+slug: state
+category: behavioral
+order: 18
+difficulty: intermediate
+intent: Allow an object to alter its behavior when its internal state changes, so that it appears to change its class.
+aka: [Objects for States]
+related: [strategy, flyweight, singleton]
+javaPackage: dp.behavioral.state
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeMachine from '../../../../examples/src/main/java/dp/behavioral/state/BeforeVendingMachine.java?raw';
+import vendingState from '../../../../examples/src/main/java/dp/behavioral/state/VendingState.java?raw';
+import idle from '../../../../examples/src/main/java/dp/behavioral/state/IdleState.java?raw';
+import hasCoin from '../../../../examples/src/main/java/dp/behavioral/state/HasCoinState.java?raw';
+import soldOut from '../../../../examples/src/main/java/dp/behavioral/state/SoldOutState.java?raw';
+import machine from '../../../../examples/src/main/java/dp/behavioral/state/VendingMachine.java?raw';
+import orderStatus from '../../../../examples/src/main/java/dp/behavioral/state/OrderStatus.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/state/Demo.java?raw';
+
+## Intent
+
+State lets an object behave differently depending on its current state, by delegating its behavior to a **state object**. When the state changes, the object swaps in a different state object, so it seems to change class at runtime.
+
+## Problem
+
+A vending machine can be idle, hold a coin, or be sold out. The naive version keeps a `state` string and every method (`insertCoin`, `selectProduct`) is an `if / else if` chain over it.
+
+- A new state, such as "Maintenance", touches every method.
+- The rules for one state are scattered across many methods, so it is easy to miss a combination.
+- The transitions are hidden inside the conditionals.
+
+## Solution
+
+1. Define a `VendingState` interface with one method per event: `insertCoin`, `selectProduct`.
+2. Create one class per state (`IdleState`, `HasCoinState`, `SoldOutState`) that implements what each event means **in that state**.
+3. The context, `VendingMachine`, holds the current state and forwards every event to it.
+4. States trigger transitions by calling `machine.setState(...)`. For example `HasCoinState.selectProduct` dispenses a snack and moves to `IdleState` or `SoldOutState`.
+
+All code for one state sits in one class, and adding a state means adding a class.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the State pattern"
+  code={`classDiagram
+  class VendingMachine {
+    -state VendingState
+    -stock int
+    +insertCoin() String
+    +selectProduct() String
+    ~setState(state) void
+  }
+  class VendingState {
+    <<interface>>
+    +insertCoin(machine) String
+    +selectProduct(machine) String
+  }
+  class IdleState
+  class HasCoinState
+  class SoldOutState
+  VendingMachine o-- VendingState : current state
+  VendingState <|.. IdleState
+  VendingState <|.. HasCoinState
+  VendingState <|.. SoldOutState
+  IdleState ..> HasCoinState : insertCoin
+  HasCoinState ..> IdleState : stock left
+  HasCoinState ..> SoldOutState : last item sold
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: the same event, handled by whichever state is current"
+  code={`sequenceDiagram
+  participant Client
+  participant M as VendingMachine
+  participant I as IdleState
+  participant H as HasCoinState
+  Client->>M: insertCoin()
+  M->>I: insertCoin(machine)
+  I->>M: setState(HasCoinState)
+  I-->>M: Coin accepted
+  Client->>M: selectProduct()
+  M->>H: selectProduct(machine)
+  H->>M: releaseOne() and setState(next)
+  H-->>M: Enjoy your snack
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeVendingMachine.java', code: beforeMachine },
+    { label: 'After: state', filename: 'VendingState.java', code: vendingState },
+    { label: 'After: idle', filename: 'IdleState.java', code: idle },
+    { label: 'After: has coin', filename: 'HasCoinState.java', code: hasCoin },
+    { label: 'After: sold out', filename: 'SoldOutState.java', code: soldOut },
+    { label: 'After: context', filename: 'VendingMachine.java', code: machine },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.state.Demo
+```
+
+You should see the same `insertCoin()` call answered differently as the machine moves between states, then an enum-based order lifecycle that rejects an illegal transition.
+
+## Real-world Java usage
+
+- **`java.lang.Thread.State`**: NEW, RUNNABLE, BLOCKED, TERMINATED. A thread's lifecycle is a state machine and what you may do with it (for example `start()`) depends on the state.
+- **`java.util.concurrent.CompletableFuture`**: pending, completed, cancelled, completed exceptionally; each method behaves according to the state.
+- **Spring Statemachine and workflow engines** (Camunda, Temporal): explicit states and transitions for order, payment or document flows.
+- **JDBC `Connection`** (open, in transaction, closed) and TCP connection states are classic examples.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Removes large state-dependent conditionals.
+- Each state's behavior and transitions live in one place (single responsibility).
+- New states are added without touching existing ones.
+
+**Cons**
+
+- Many small classes for a machine with few states.
+- States and transitions are spread over several classes, so the big picture is harder to see.
+- Stateless state objects need care to share (see Flyweight/Singleton), otherwise each transition allocates.
+
+**When not to use**
+
+- When there are only two or three states and rarely any change: an enum or a few `if`s is simpler.
+- When state is just data and behavior does not depend on it.
+
+## Modern Java twist
+
+When states carry no extra data, an `enum` with constant-specific method bodies is a compact State pattern: each constant overrides only the transitions it allows, and the default branch throws. If states hold data, use a `sealed interface` with `record` implementations and a pattern-matching `switch`, and let the compiler check that every state is covered.
+
+<CodeTabs
+  tabs={[{ label: 'Enum state machine', filename: 'OrderStatus.java', code: orderStatus }]}
+/>
+
+## Related patterns
+
+- [Strategy](/patterns/strategy/): same shape, different intent. A strategy is chosen from outside and does not change itself; a state replaces itself as the context progresses.
+- [Flyweight](/patterns/flyweight/): stateless state objects can be shared as flyweights.
+- [Singleton](/patterns/singleton/): shared state instances are often singletons (or enum constants).

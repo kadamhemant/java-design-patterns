@@ -1,0 +1,143 @@
+---
+title: Template Method
+slug: template-method
+category: behavioral
+order: 15
+difficulty: beginner
+intent: Define the skeleton of an algorithm in a base class, deferring some steps to subclasses, so subclasses can redefine those steps without changing the algorithm's structure.
+related: [strategy, factory-method]
+javaPackage: dp.behavioral.templatemethod
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeImporters from '../../../../examples/src/main/java/dp/behavioral/templatemethod/BeforeImporters.java?raw';
+import dataImporter from '../../../../examples/src/main/java/dp/behavioral/templatemethod/DataImporter.java?raw';
+import csvImporter from '../../../../examples/src/main/java/dp/behavioral/templatemethod/CsvImporter.java?raw';
+import pipeImporter from '../../../../examples/src/main/java/dp/behavioral/templatemethod/PipeImporter.java?raw';
+import lambdaImporter from '../../../../examples/src/main/java/dp/behavioral/templatemethod/LambdaImporter.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/templatemethod/Demo.java?raw';
+
+## Intent
+
+Template Method fixes the **order of steps** of an algorithm in one `final` method of a base class. Subclasses supply the steps that differ, and may override optional **hooks**, but they cannot rearrange the algorithm.
+
+## Problem
+
+You import data files. A CSV importer and a pipe-delimited importer do the same thing: split into lines, skip blanks, parse each line, drop invalid rows, format the result. Only the parsing differs, yet each importer has its own copy-pasted loop.
+
+- A bug fix or new step (for example "skip invalid rows") must be repeated in every copy.
+- The copies drift apart over time and behave subtly differently.
+
+## Solution
+
+1. Create an abstract class `DataImporter` with a **template method** `importFrom(raw)` declared `final`. It runs the common steps in a fixed order.
+2. Declare the varying step as an **abstract method**: `parse(line)`.
+3. Offer optional steps as **hooks** with default behavior: `hasHeader()`, `isValid(fields)`, `format(fields)`.
+4. Each subclass overrides only what it needs: `CsvImporter` supplies `parse` and turns on the header hook.
+
+This is the "Hollywood principle": do not call us, we will call you. The base class calls the subclass code, never the other way round.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Template Method pattern"
+  code={`classDiagram
+  class DataImporter {
+    <<abstract>>
+    +importFrom(raw) List~String~
+    #parse(line) Array~String~
+    #hasHeader() boolean
+    #isValid(fields) boolean
+    #format(fields) String
+  }
+  class CsvImporter {
+    #parse(line) Array~String~
+    #hasHeader() boolean
+  }
+  class PipeImporter {
+    #parse(line) Array~String~
+    #format(fields) String
+  }
+  DataImporter <|-- CsvImporter
+  DataImporter <|-- PipeImporter
+  note for DataImporter "importFrom is final: it fixes the order of the steps"
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: the template method calls back into the subclass"
+  code={`sequenceDiagram
+  participant Client
+  participant C as CsvImporter
+  Client->>C: importFrom(raw)
+  Note over C: template method in DataImporter
+  C->>C: hasHeader()
+  loop for each line
+    C->>C: parse(line)
+    C->>C: isValid(fields)
+    C->>C: format(fields)
+  end
+  C-->>Client: rows
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeImporters.java', code: beforeImporters },
+    { label: 'After: template', filename: 'DataImporter.java', code: dataImporter },
+    { label: 'After: CSV', filename: 'CsvImporter.java', code: csvImporter },
+    { label: 'After: pipe', filename: 'PipeImporter.java', code: pipeImporter },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.templatemethod.Demo
+```
+
+You should see the same skeleton producing different results for CSV and pipe input, plus a lambda-based importer.
+
+## Real-world Java usage
+
+- **`java.util.AbstractList` / `AbstractMap`**: implement `get(i)` and `size()` and the base class builds `iterator()`, `indexOf`, `equals`, `hashCode` and more on top.
+- **`javax.servlet.http.HttpServlet`**: `service()` is the template; you override `doGet`, `doPost` and friends.
+- **`java.io.InputStream.read(byte[], int, int)`**: the default implementation loops over your abstract `read()`.
+- **Spring `JdbcTemplate`, `RestTemplate`**: the template handles connections and errors; you supply the callback for the part that varies (often via a lambda, which leans toward Strategy).
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Removes duplicated skeleton code; a fix in the base class reaches every subclass.
+- Controls exactly which steps can be customized.
+- Easy to understand: one overridable method per step.
+
+**Cons**
+
+- Relies on inheritance: a class can extend only one base class.
+- Subclasses can break the Liskov Substitution Principle by changing step behavior in surprising ways.
+- Many hooks make the base class hard to follow; the control flow jumps between classes.
+
+**When not to use**
+
+- When only one small step varies and you do not need a class hierarchy: pass a function (Strategy).
+- When subclasses need to change the order of steps; that is a different design.
+
+## Modern Java twist
+
+If one step varies, you can avoid a subclass altogether: keep the template in the base class and inject the varying step as a `Function`. The skeleton stays fixed, and the variation becomes a lambda. This trades inheritance for composition and is how many modern APIs are written.
+
+<CodeTabs
+  tabs={[{ label: 'Lambda step', filename: 'LambdaImporter.java', code: lambdaImporter }]}
+/>
+
+Classic subclassing is still the better fit when several steps vary together and belong in one named class.
+
+## Related patterns
+
+- [Strategy](/patterns/strategy/): changes a whole algorithm through composition; Template Method changes parts of an algorithm through inheritance.
+- [Factory Method](/patterns/factory-method/): is a specialization of Template Method where the varying step is object creation.

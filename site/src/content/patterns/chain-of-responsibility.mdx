@@ -1,0 +1,152 @@
+---
+title: Chain of Responsibility
+slug: chain-of-responsibility
+category: behavioral
+order: 19
+difficulty: intermediate
+intent: Avoid coupling the sender of a request to its receiver by giving more than one object a chance to handle the request, passing it along a chain until one does.
+aka: [Chain of Command, Pipeline, Middleware]
+related: [command, composite, decorator]
+javaPackage: dp.behavioral.chainofresponsibility
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeSupport from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/BeforeSupport.java?raw';
+import ticket from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/Ticket.java?raw';
+import severity from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/Severity.java?raw';
+import handler from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/SupportHandler.java?raw';
+import level1 from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/Level1Support.java?raw';
+import level2 from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/Level2Support.java?raw';
+import manager from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/ManagerSupport.java?raw';
+import lambdaChain from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/LambdaChain.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/chainofresponsibility/Demo.java?raw';
+
+## Intent
+
+Chain of Responsibility passes a request along a list of **handlers**. Each handler either deals with it or forwards it to the next one. The sender does not know, and does not need to know, who ends up handling it.
+
+## Problem
+
+A help desk receives tickets of different severity. The first version is a single method with `if / else if` on severity that knows every support level and its rule.
+
+- Adding a "Level 3" or reordering the escalation means rewriting that method.
+- The sender is coupled to the full escalation policy.
+- You cannot build a different escalation path for VIP customers without a second copy of the logic.
+
+## Solution
+
+1. Make an abstract `SupportHandler` with a link to the **next** handler and a `final handle(ticket)` method.
+2. `handle` asks the subclass `canHandle(ticket)`. If yes, it calls `resolve(ticket)`. If no, it forwards to `next.handle(ticket)`. If there is no next handler, the request falls off the end.
+3. Concrete handlers (`Level1Support`, `Level2Support`, `ManagerSupport`) each contain one rule.
+4. The client assembles the chain with `setNext(...)` and sends tickets only to the first handler.
+
+Chains can be rebuilt per use case simply by linking different handlers in a different order.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Chain of Responsibility pattern"
+  code={`classDiagram
+  class SupportHandler {
+    <<abstract>>
+    -next SupportHandler
+    +setNext(next) SupportHandler
+    +handle(ticket) String
+    #canHandle(ticket) boolean
+    #resolve(ticket) String
+  }
+  class Level1Support
+  class Level2Support
+  class ManagerSupport
+  class Client
+  SupportHandler o-- SupportHandler : next
+  SupportHandler <|-- Level1Support
+  SupportHandler <|-- Level2Support
+  SupportHandler <|-- ManagerSupport
+  Client ..> SupportHandler : sends tickets to the first one
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: a HIGH ticket escalates until a handler accepts it"
+  code={`sequenceDiagram
+  participant Client
+  participant L1 as Level1Support
+  participant L2 as Level2Support
+  participant M as ManagerSupport
+  Client->>L1: handle(ticket HIGH)
+  L1->>L1: canHandle? no
+  L1->>L2: handle(ticket)
+  L2->>L2: canHandle? no
+  L2->>M: handle(ticket)
+  M->>M: canHandle? yes
+  M-->>L2: Manager resolved
+  L2-->>L1: Manager resolved
+  L1-->>Client: Manager resolved
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeSupport.java', code: beforeSupport },
+    { label: 'After: handler', filename: 'SupportHandler.java', code: handler },
+    { label: 'After: level 1', filename: 'Level1Support.java', code: level1 },
+    { label: 'After: level 2', filename: 'Level2Support.java', code: level2 },
+    { label: 'After: manager', filename: 'ManagerSupport.java', code: manager },
+    { label: 'Domain: ticket', filename: 'Ticket.java', code: ticket },
+    { label: 'Domain: severity', filename: 'Severity.java', code: severity },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.chainofresponsibility.Demo
+```
+
+You should see tickets resolved at different levels, and a CRITICAL ticket that nobody handles because it falls off the end of the chain.
+
+## Real-world Java usage
+
+- **Servlet `Filter` / `FilterChain`**: each filter calls `chain.doFilter(request, response)` to pass control on, or stops the request (authentication, logging, compression).
+- **`java.util.logging.Logger` handler hierarchy**: a log record goes to the logger's handlers and then up to its parent logger's handlers.
+- **Spring Security filter chain and `HandlerInterceptor`**: ordered middleware around every web request.
+- **Exception handling**: `try / catch` blocks form a chain that the exception travels up until one matches.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Sender and receivers are decoupled; the sender knows only the first handler.
+- Handlers can be reordered, added or removed without touching each other.
+- Each handler has one responsibility.
+
+**Cons**
+
+- No guarantee a request is handled at all (it can fall off the end).
+- Hard to debug: the path of a request is only visible at runtime.
+- A long chain adds overhead, and a missing `next` call silently drops requests.
+
+**When not to use**
+
+- When the receiver is known up front: call it directly.
+- When exactly one handler must always process the request and unhandled is an error: model it explicitly (for example `Map` lookup or `switch`).
+
+## Modern Java twist
+
+A handler is just a function that either answers or declines. A chain is a `List` of such functions, and a lazy stream stops at the first answer, so later handlers never run. This is the shape of servlet filters and middleware without any class hierarchy.
+
+<CodeTabs
+  tabs={[{ label: 'Lambda chain', filename: 'LambdaChain.java', code: lambdaChain }]}
+/>
+
+Use the class-based form when handlers need state, configuration or the ability to act both before and after the next handler.
+
+## Related patterns
+
+- [Command](/patterns/command/): a request travelling along the chain is often a command object.
+- [Composite](/patterns/composite/): a handler's parent in a tree can serve as its successor.
+- [Decorator](/patterns/decorator/): similar structure (wrapped chain of objects), but a decorator always adds behavior and passes the call on, while a handler may stop the request.

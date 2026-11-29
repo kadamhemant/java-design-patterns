@@ -1,0 +1,56 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import ProgressToggle from '../components/ProgressToggle.astro';
+import type { Pattern } from '../lib/patterns';
+import { url } from '../lib/url';
+
+interface Props {
+  pattern: Pattern;
+  prev?: Pattern;
+  next?: Pattern;
+}
+const { pattern, prev, next } = Astro.props;
+const d = pattern.data;
+---
+
+<BaseLayout title={d.title} description={d.intent} currentSlug={d.slug}>
+  <article class="prose">
+    <header class="pattern-head">
+      <div class="badges">
+        <a class={`badge ${d.category}`} href={url(`/category/${d.category}/`)}>{d.category}</a>
+        <span class="badge diff">{d.difficulty}</span>
+        <span class="badge diff">#{d.order} of 23</span>
+      </div>
+      <h1>{d.title}</h1>
+      <p class="intent">{d.intent}</p>
+      {d.aka && d.aka.length > 0 && <p class="aka">Also known as: {d.aka.join(', ')}</p>}
+      <p class="pkg">{d.javaPackage}</p>
+    </header>
+
+    <slot />
+
+    <div class="learned-row">
+      <span>Finished this pattern?</span>
+      <ProgressToggle slug={d.slug} />
+    </div>
+
+    <nav class="prev-next" aria-label="Pattern navigation">
+      {
+        prev && (
+          <a class="prev" href={url(`/patterns/${prev.data.slug}/`)}>
+            <small>← Previous</small>
+            {prev.data.title}
+          </a>
+        )
+      }
+      {
+        next && (
+          <a class="next" href={url(`/patterns/${next.data.slug}/`)}>
+            <small>Next →</small>
+            {next.data.title}
+          </a>
+        )
+      }
+    </nav>
+  </article>
+</BaseLayout>

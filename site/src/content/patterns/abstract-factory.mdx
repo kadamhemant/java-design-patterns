@@ -1,0 +1,163 @@
+---
+title: Abstract Factory
+slug: abstract-factory
+category: creational
+order: 5
+difficulty: intermediate
+intent: Provide an interface for creating families of related or dependent objects without specifying their concrete classes.
+aka: [Kit]
+related: [factory-method, singleton, prototype, builder, bridge]
+javaPackage: dp.creational.abstractfactory
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import naiveScreen from '../../../../examples/src/main/java/dp/creational/abstractfactory/NaiveSettingsScreen.java?raw';
+import button from '../../../../examples/src/main/java/dp/creational/abstractfactory/Button.java?raw';
+import checkbox from '../../../../examples/src/main/java/dp/creational/abstractfactory/Checkbox.java?raw';
+import winButton from '../../../../examples/src/main/java/dp/creational/abstractfactory/WinButton.java?raw';
+import winCheckbox from '../../../../examples/src/main/java/dp/creational/abstractfactory/WinCheckbox.java?raw';
+import macButton from '../../../../examples/src/main/java/dp/creational/abstractfactory/MacButton.java?raw';
+import macCheckbox from '../../../../examples/src/main/java/dp/creational/abstractfactory/MacCheckbox.java?raw';
+import uiFactory from '../../../../examples/src/main/java/dp/creational/abstractfactory/UiFactory.java?raw';
+import winFactory from '../../../../examples/src/main/java/dp/creational/abstractfactory/WinFactory.java?raw';
+import macFactory from '../../../../examples/src/main/java/dp/creational/abstractfactory/MacFactory.java?raw';
+import settingsScreen from '../../../../examples/src/main/java/dp/creational/abstractfactory/SettingsScreen.java?raw';
+import demo from '../../../../examples/src/main/java/dp/creational/abstractfactory/Demo.java?raw';
+import widgetKit from '../../../../examples/src/main/java/dp/creational/abstractfactory/WidgetKit.java?raw';
+
+## Intent
+
+Abstract Factory lets a client create a whole **family** of matching objects (a Windows button *and* a Windows checkbox) through one interface, without ever naming a concrete class. Swap the factory and the entire family changes together, always consistent.
+
+## Problem
+
+A cross-platform settings screen needs a button and a checkbox that look native on each operating system. The naive version decides per widget: one `if` for the button, another for the checkbox.
+
+- Platform knowledge is **scattered** through UI code.
+- Nothing ties the choices together: `render("windows", "mac")` happily produces a Windows button next to a macOS checkbox.
+- Supporting a new platform, or a third widget, means editing every one of those `if/else` chains.
+
+## Solution
+
+Group the products that must stay together and create them from one place:
+
+1. Declare an **abstract product** interface per kind of widget (`Button`, `Checkbox`), with one concrete class per platform.
+2. Declare an **abstract factory** interface (`UiFactory`) with one creation method per product.
+3. Write one **concrete factory** per family (`WinFactory`, `MacFactory`); each returns only products of its own family.
+4. The **client** (`SettingsScreen`) receives a `UiFactory` and uses only the abstract types. Choosing the concrete factory happens once, at startup.
+
+Because every product comes from the same factory, mismatched families become impossible by construction.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Abstract Factory pattern"
+  code={`classDiagram
+  class UiFactory {
+    <<interface>>
+    +createButton() Button
+    +createCheckbox() Checkbox
+  }
+  class WinFactory
+  class MacFactory
+  class Button {
+    <<interface>>
+    +render() String
+  }
+  class Checkbox {
+    <<interface>>
+    +render() String
+  }
+  class WinButton
+  class MacButton
+  class WinCheckbox
+  class MacCheckbox
+  class SettingsScreen
+  UiFactory <|.. WinFactory
+  UiFactory <|.. MacFactory
+  Button <|.. WinButton
+  Button <|.. MacButton
+  Checkbox <|.. WinCheckbox
+  Checkbox <|.. MacCheckbox
+  WinFactory ..> WinButton : creates
+  WinFactory ..> WinCheckbox : creates
+  MacFactory ..> MacButton : creates
+  MacFactory ..> MacCheckbox : creates
+  SettingsScreen --> UiFactory : receives
+  SettingsScreen ..> Button : uses
+  SettingsScreen ..> Checkbox : uses
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'NaiveSettingsScreen.java', code: naiveScreen },
+    { label: 'After: Abstract factory', filename: 'UiFactory.java', code: uiFactory },
+    { label: 'After: Button', filename: 'Button.java', code: button },
+    { label: 'After: Checkbox', filename: 'Checkbox.java', code: checkbox },
+    { label: 'After: Win factory', filename: 'WinFactory.java', code: winFactory },
+    { label: 'After: Win button', filename: 'WinButton.java', code: winButton },
+    { label: 'After: Win checkbox', filename: 'WinCheckbox.java', code: winCheckbox },
+    { label: 'After: Mac factory', filename: 'MacFactory.java', code: macFactory },
+    { label: 'After: Mac button', filename: 'MacButton.java', code: macButton },
+    { label: 'After: Mac checkbox', filename: 'MacCheckbox.java', code: macCheckbox },
+    { label: 'After: Client', filename: 'SettingsScreen.java', code: settingsScreen },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.creational.abstractfactory.Demo
+```
+
+You should see the naive screen produce a mismatched Windows button and macOS checkbox, then the same `SettingsScreen` rendering a consistent Windows or macOS family depending only on the factory it is handed.
+
+## Real-world Java usage
+
+- **`DocumentBuilderFactory`, `TransformerFactory`, `XPathFactory`** (`javax.xml`): `newInstance()` locates a provider, and the factory then creates the related parser objects that belong to that implementation.
+- **JDBC**: a `Connection` creates `Statement`, `PreparedStatement` and `CallableStatement` objects that all belong to the same database driver; the driver is the family.
+- **`javax.crypto` / `java.security` providers**: `Cipher`, `Mac`, `KeyFactory` instances obtained from one provider interoperate.
+- **Spring**: `BeanFactory` / `ApplicationContext`, and profile-based configuration that swaps a whole set of beans (for example a real set of gateways versus an in-memory test set).
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Products from one factory are guaranteed to be compatible.
+- The client is decoupled from concrete classes, so it works with any family.
+- Adding a new family (Linux) means new classes only; existing code is untouched (open/closed).
+- One place decides the family, which makes switching platforms or test doubles trivial.
+
+**Cons**
+
+- **Adding a new kind of product** (say a `Slider`) means changing the abstract factory and *every* concrete factory.
+- Lots of small interfaces and classes: factories times products.
+- Overkill when you only have one family.
+
+**When not to use**
+
+- When there is a single product type or a single family: use [Factory Method](/patterns/factory-method/) or a constructor.
+- When products do not need to be consistent with each other.
+- When new product *types* appear more often than new families, because each one touches every factory.
+
+## Modern Java twist
+
+When products are tiny, the family can be data. `Button` and `Checkbox` each have one method, so lambdas implement them, and a family becomes a `record` of `Supplier`s that itself implements `UiFactory`. A new platform is one constant instead of a factory class plus a class per product.
+
+<CodeTabs
+  tabs={[{ label: 'Record of suppliers', filename: 'WidgetKit.java', code: widgetKit }]}
+/>
+
+Use this for lightweight products. When products have several methods or real state, keep the classic class-per-product form so each one has room to grow.
+
+## Related patterns
+
+- [Factory Method](/patterns/factory-method/): each creation method of an Abstract Factory is typically a factory method.
+- [Singleton](/patterns/singleton/): concrete factories are commonly Singletons.
+- [Prototype](/patterns/prototype/): a factory can hold prototypes and copy them instead of calling constructors.
+- [Builder](/patterns/builder/): builds one complex object step by step; Abstract Factory returns families immediately.
+- [Bridge](/patterns/bridge/): an Abstract Factory can choose which implementation the abstraction is bridged to.

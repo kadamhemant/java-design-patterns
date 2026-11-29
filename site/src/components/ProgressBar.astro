@@ -1,0 +1,31 @@
+---
+interface Props {
+  large?: boolean;
+  compact?: boolean;
+}
+const { large = false, compact = false } = Astro.props;
+---
+
+<div class:list={['progress-bar', { large }]} data-progress-bar data-total="23">
+  <span class="count" aria-live="polite"><span data-learned>0</span>/23</span>
+  <span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="23" aria-valuenow="0" aria-label="Patterns learned">
+    <span class="fill"></span>
+  </span>
+  {!compact && <span class="progress-label-long">learned</span>}
+</div>
+
+<script>
+  import { onProgress, learnedCount, TOTAL } from '../scripts/progress';
+
+  function render() {
+    const n = learnedCount();
+    document.querySelectorAll<HTMLElement>('[data-progress-bar]').forEach((el) => {
+      const label = el.querySelector('[data-learned]');
+      if (label) label.textContent = String(n);
+      const fill = el.querySelector<HTMLElement>('.fill');
+      if (fill) fill.style.width = `${Math.min(100, (n / TOTAL) * 100)}%`;
+      el.querySelector('[role=progressbar]')?.setAttribute('aria-valuenow', String(n));
+    });
+  }
+  onProgress(render);
+</script>

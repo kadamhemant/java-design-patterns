@@ -1,0 +1,155 @@
+---
+title: Iterator
+slug: iterator
+category: behavioral
+order: 17
+difficulty: beginner
+intent: Provide a way to access the elements of an aggregate object sequentially without exposing its underlying representation.
+aka: [Cursor]
+related: [composite, visitor, memento]
+javaPackage: dp.behavioral.iterator
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeShelf from '../../../../examples/src/main/java/dp/behavioral/iterator/BeforeBookShelf.java?raw';
+import playlist from '../../../../examples/src/main/java/dp/behavioral/iterator/Playlist.java?raw';
+import playlistStreams from '../../../../examples/src/main/java/dp/behavioral/iterator/PlaylistStreams.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/iterator/Demo.java?raw';
+
+## Intent
+
+Iterator gives clients a standard way to walk through a collection, one element at a time, while the collection keeps its internal structure private. The traversal state lives in a separate **iterator** object.
+
+## Problem
+
+A book shelf stores its books in a public array plus a counter. Every client loops with a manual index, knows about the unused slots, and can overwrite entries behind the shelf's back.
+
+- If the shelf switches from an array to a linked list, every client breaks.
+- You cannot offer a second traversal order (for example reversed) without more public fields.
+- Two loops over the same shelf have nowhere to keep separate positions.
+
+## Solution
+
+1. Make the storage private.
+2. Give the collection a method that returns an **iterator**: an object with `hasNext()` and `next()` that remembers its own position.
+3. In Java, implement `Iterable<T>` so the collection works in the for-each loop and with every API that accepts an `Iterable`.
+4. Offer more traversals by returning other iterators (here `reversed()`).
+
+Each call creates a fresh iterator, so several traversals can run side by side without interfering. (In the code the two iterators are anonymous classes inside `Playlist`; the diagram names them for clarity.)
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Iterator pattern"
+  code={`classDiagram
+  class Iterable {
+    <<interface>>
+    +iterator() Iterator
+  }
+  class Iterator {
+    <<interface>>
+    +hasNext() boolean
+    +next() String
+  }
+  class Playlist {
+    -songs List
+    +add(song) Playlist
+    +iterator() Iterator
+    +reversed() Iterable
+  }
+  class ForwardIterator {
+    -next int
+    +hasNext() boolean
+    +next() String
+  }
+  class ReverseIterator {
+    -next int
+    +hasNext() boolean
+    +next() String
+  }
+  Iterable <|.. Playlist
+  Iterator <|.. ForwardIterator
+  Iterator <|.. ReverseIterator
+  Playlist ..> ForwardIterator : creates
+  Playlist ..> ReverseIterator : creates
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: what a for-each loop does"
+  code={`sequenceDiagram
+  participant Client
+  participant P as Playlist
+  participant I as Iterator
+  Client->>P: iterator()
+  P-->>Client: new iterator
+  loop while hasNext()
+    Client->>I: hasNext()
+    I-->>Client: true
+    Client->>I: next()
+    I-->>Client: song
+  end
+  Client->>I: hasNext()
+  I-->>Client: false
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeBookShelf.java', code: beforeShelf },
+    { label: 'After', filename: 'Playlist.java', code: playlist },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.iterator.Demo
+```
+
+You should see forward and reversed traversals, two independent cursors on the same playlist, and a stream pipeline built from the same collection.
+
+## Real-world Java usage
+
+- **`java.util.Iterator` and `Iterable`**: the pattern itself, built into the language through the enhanced for loop.
+- **Every `java.util.Collection`**: `list.iterator()`, `map.entrySet().iterator()`; `ListIterator` adds backward movement.
+- **`java.util.Scanner`, `java.sql.ResultSet`, `java.nio.file.DirectoryStream`**: sequential access to data that is not an in-memory collection.
+- **`Spliterator`**: the parallel-friendly cousin that powers `Stream`.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Hides the collection's internals; clients depend only on `Iterator`.
+- Several independent traversals at once, and several traversal orders.
+- Works with for-each, streams and any code written against `Iterable`.
+
+**Cons**
+
+- Overkill for a collection that is just a `List`: use the built-in one.
+- Modifying the collection during iteration is risky (fail-fast `ConcurrentModificationException`).
+- Slightly slower than a raw indexed loop for arrays.
+
+**When not to use**
+
+- When the data is already in a `List` or array and a simple loop or stream does the job.
+- When you need random access by index rather than sequential traversal.
+
+## Modern Java twist
+
+Anything that implements `Iterable` can become a `Stream` with `StreamSupport.stream(iterable.spliterator(), false)`. Your own collection then gets `filter`, `map` and `collect` for free, without those methods living inside it.
+
+<CodeTabs
+  tabs={[{ label: 'Iterable to Stream', filename: 'PlaylistStreams.java', code: playlistStreams }]}
+/>
+
+Also note that `Iterator` has only two abstract methods (`remove` is a default method), and `Iterable` has one, so a lambda such as `() -> new MyIterator()` is a valid `Iterable`, which is how `reversed()` is written.
+
+## Related patterns
+
+- [Composite](/patterns/composite/): iterators are often used to traverse composite trees.
+- [Visitor](/patterns/visitor/): also walks a structure, but applies a new operation to each element type instead of just handing the elements out.
+- [Memento](/patterns/memento/): an iterator's position can be captured as a memento to resume later.

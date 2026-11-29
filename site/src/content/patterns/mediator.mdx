@@ -1,0 +1,141 @@
+---
+title: Mediator
+slug: mediator
+category: behavioral
+order: 20
+difficulty: intermediate
+intent: Define an object that encapsulates how a set of objects interact, promoting loose coupling by keeping the objects from referring to each other explicitly.
+related: [observer, facade, command]
+javaPackage: dp.behavioral.mediator
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeUser from '../../../../examples/src/main/java/dp/behavioral/mediator/BeforeUser.java?raw';
+import mediator from '../../../../examples/src/main/java/dp/behavioral/mediator/ChatMediator.java?raw';
+import user from '../../../../examples/src/main/java/dp/behavioral/mediator/User.java?raw';
+import chatRoom from '../../../../examples/src/main/java/dp/behavioral/mediator/ChatRoom.java?raw';
+import messageBus from '../../../../examples/src/main/java/dp/behavioral/mediator/MessageBus.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/mediator/Demo.java?raw';
+
+## Intent
+
+Mediator puts the communication rules of a group of objects in **one central object**. The objects, called colleagues, talk only to the mediator, never directly to each other.
+
+## Problem
+
+In a chat application every user holds references to every other user. With three users that is six connections, with ten users it is ninety.
+
+- Each user must know how to reach all the others, and every join or leave must update everyone.
+- There is no single place for rules like "muted users cannot talk" or "private messages go to one person".
+- Users cannot be reused outside this exact group.
+
+## Solution
+
+1. Define a `ChatMediator` interface: `register`, `broadcast`, `direct`.
+2. Implement it in `ChatRoom`, which keeps the user list and contains all routing rules, including the mute rule.
+3. Colleagues (`User`) hold only a reference to the mediator. `user.say(text)` becomes `mediator.broadcast(this, text)`.
+
+Now n users need only n links (user to room). Changing how messages flow means editing one class.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Mediator pattern"
+  code={`classDiagram
+  class ChatMediator {
+    <<interface>>
+    +register(user) void
+    +broadcast(from, text) void
+    +direct(from, toName, text) void
+  }
+  class ChatRoom {
+    -users Map
+    -muted Set
+    +mute(name) void
+  }
+  class User {
+    -name String
+    -mediator ChatMediator
+    +say(text) void
+    +whisper(toName, text) void
+    ~receive(from, text) void
+  }
+  ChatMediator <|.. ChatRoom
+  User --> ChatMediator : talks only to
+  ChatRoom o-- User : knows all colleagues
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: Ann broadcasts, the room routes the message"
+  code={`sequenceDiagram
+  participant Ann
+  participant Room as ChatRoom
+  participant Bob
+  participant Cy
+  Ann->>Room: broadcast(Ann, hello)
+  Room->>Room: check mute rule
+  Room->>Bob: receive(Ann, hello)
+  Room->>Cy: receive(Ann, hello)
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeUser.java', code: beforeUser },
+    { label: 'After: mediator', filename: 'ChatMediator.java', code: mediator },
+    { label: 'After: colleague', filename: 'User.java', code: user },
+    { label: 'After: concrete mediator', filename: 'ChatRoom.java', code: chatRoom },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.mediator.Demo
+```
+
+You should see the quadratic wiring of the "before" version, then a chat room routing broadcasts and private messages, enforcing a mute, and a lambda-based event bus.
+
+## Real-world Java usage
+
+- **`java.util.Timer`** and **`ExecutorService`**: tasks do not know each other; the timer or executor coordinates when and where they run (a mediator-like role).
+- **Spring `ApplicationEventPublisher`** and Guava `EventBus`: components publish and subscribe through a central bus.
+- **Swing dialogs**: a controller object commonly coordinates which widgets are enabled based on others (the textbook GUI example).
+- **Spring MVC `DispatcherServlet`**: controllers, views and handlers never call each other; the dispatcher coordinates them.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Colleagues are decoupled and easier to reuse and test.
+- Interaction logic lives in one place, so rules are easy to find and change.
+- Replaces many-to-many with one-to-many relationships.
+
+**Cons**
+
+- The mediator can turn into a "god object" that knows too much.
+- It becomes a single point of failure or bottleneck.
+- Coupling moves rather than disappears: colleagues now depend on the mediator's interface.
+
+**When not to use**
+
+- When only two objects interact: a direct reference is simpler.
+- When interactions are simple broadcasts with no rules: Observer or an event bus is enough.
+
+## Modern Java twist
+
+An event bus is a mediator that routes **records** to **lambda** subscribers by topic. Publishers and subscribers never see each other, and adding a new listener requires no change to existing code. This is the model behind Spring's event publishing.
+
+<CodeTabs
+  tabs={[{ label: 'Event bus mediator', filename: 'MessageBus.java', code: messageBus }]}
+/>
+
+## Related patterns
+
+- [Observer](/patterns/observer/): distributes communication through subscriptions; Mediator centralizes it. A mediator is often implemented using Observer.
+- [Facade](/patterns/facade/): simplifies access to a subsystem in one direction; Mediator coordinates two-way communication between colleagues.
+- [Command](/patterns/command/): colleagues often send requests to the mediator as command objects.

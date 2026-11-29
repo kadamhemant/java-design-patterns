@@ -1,0 +1,138 @@
+---
+title: Prototype
+slug: prototype
+category: creational
+order: 4
+difficulty: intermediate
+intent: Specify the kinds of objects to create using a prototypical instance, and create new objects by copying it.
+aka: [Clone]
+related: [factory-method, abstract-factory, builder, memento]
+javaPackage: dp.creational.prototype
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import naiveDocument from '../../../../examples/src/main/java/dp/creational/prototype/NaiveDocument.java?raw';
+import prototype from '../../../../examples/src/main/java/dp/creational/prototype/Prototype.java?raw';
+import document from '../../../../examples/src/main/java/dp/creational/prototype/Document.java?raw';
+import style from '../../../../examples/src/main/java/dp/creational/prototype/Style.java?raw';
+import registry from '../../../../examples/src/main/java/dp/creational/prototype/DocumentRegistry.java?raw';
+import demo from '../../../../examples/src/main/java/dp/creational/prototype/Demo.java?raw';
+import documentRecord from '../../../../examples/src/main/java/dp/creational/prototype/DocumentRecord.java?raw';
+
+## Intent
+
+Prototype creates new objects by **copying an existing one** instead of constructing them from scratch. You prepare a well-configured object once, then stamp out independent duplicates and tweak them. The catch, and the main lesson of this page, is that the copy must be *deep* wherever the object holds mutable state.
+
+## Problem
+
+Your editor offers document templates. Building an "Invoice" is expensive (load the template, parse styles, register tags), and you want many invoices that start identical and then diverge.
+
+- Calling the constructor every time repeats the expensive setup.
+- Java's built-in answer, `Object.clone()`, makes a **shallow copy**: the clone's fields point at the *same* `tags` list and the *same* `Style` object as the original.
+- So editing the clone's tags or font silently edits the original, and every other copy. These bugs are subtle because the objects *look* separate.
+
+## Solution
+
+Make copying an explicit part of the object's contract:
+
+1. Declare a small **`Prototype`** interface with a typed `copy()` method (no `Cloneable`, no casts, no checked exception).
+2. Implement it with a **copy constructor** that duplicates every mutable part: a new list, a new `Style`. Immutable parts such as `String` can be shared.
+3. Optionally keep ready-made prototypes in a **registry** keyed by name; `create("invoice")` returns a fresh copy of the stored prototype.
+
+The expensive setup runs once, copies are cheap, and each copy is independent of the original.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Prototype pattern"
+  code={`classDiagram
+  class Prototype {
+    <<interface>>
+    +copy() Prototype
+  }
+  class Document {
+    -title String
+    -tags List
+    -style Style
+    +copy() Document
+  }
+  class Style {
+    -font String
+    -size int
+  }
+  class DocumentRegistry {
+    +register(name, prototype) void
+    +create(name) Document
+  }
+  Prototype <|.. Document
+  Document *-- Style : deep-copied
+  DocumentRegistry o-- Document : stores prototypes
+  class Client
+  Client ..> DocumentRegistry : create(invoice)
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'NaiveDocument.java', code: naiveDocument },
+    { label: 'After: Prototype', filename: 'Prototype.java', code: prototype },
+    { label: 'After: Document', filename: 'Document.java', code: document },
+    { label: 'After: Style', filename: 'Style.java', code: style },
+    { label: 'After: Registry', filename: 'DocumentRegistry.java', code: registry },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.creational.prototype.Demo
+```
+
+You should see a shallow clone leak its edits into the original, then registry copies that load the template only once and stay independent of each other and of the prototype.
+
+## Real-world Java usage
+
+- **`Object.clone()` / `Cloneable`**: the built-in mechanism. `ArrayList.clone()`, `HashMap.clone()` and arrays (`array.clone()`) are all **shallow**: the elements are shared.
+- **Copy constructors and copy factories**: `new ArrayList<>(other)`, `new HashMap<>(other)`, `List.copyOf(other)`. `Effective Java` recommends these over `clone()`.
+- **Spring**: `scope="prototype"` beans give you a **new instance per request** from a bean definition; also `BeanUtils.copyProperties` for field-by-field copying.
+- **Serialization round trips** and libraries like Jackson or MapStruct are sometimes used for deep copies of large object graphs.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Skip expensive initialization: configure once, copy many times.
+- Create objects without coupling to their concrete classes (you only call `copy()`).
+- Replaces subclass-per-configuration with copies of configured prototypes.
+
+**Cons**
+
+- **Deep vs shallow copy is easy to get wrong**, and the bug (shared mutable state) is silent.
+- Cloning objects with circular references or external resources (files, sockets, locks) is tricky.
+- `Cloneable`/`Object.clone()` is widely regarded as a flawed API: no constructor call, `final` fields, checked exception.
+
+**When not to use**
+
+- When objects are cheap to construct: just call the constructor.
+- When the object is mostly immutable: share it instead of copying it.
+- When the object graph is big or cyclic and a correct deep copy would be harder than rebuilding it.
+
+## Modern Java twist
+
+Most Prototype pain disappears when the data is **immutable**. A record's fields are final and `List.copyOf` makes the list read-only, so sharing is safe and no deep copy is needed. "Copy and change one thing" becomes a `with...` method that returns a new record.
+
+<CodeTabs
+  tabs={[{ label: 'Immutable record', filename: 'DocumentRecord.java', code: documentRecord }]}
+/>
+
+If you can make the type immutable, do that first; keep the classic copy constructor for genuinely mutable objects such as editor state.
+
+## Related patterns
+
+- [Factory Method](/patterns/factory-method/): creates by subclassing a creator; Prototype creates by copying.
+- [Abstract Factory](/patterns/abstract-factory/): can be implemented with a set of prototypes that it copies.
+- [Builder](/patterns/builder/): another way to get a complex configured object; a prototype is the "pre-built" shortcut.
+- [Memento](/patterns/memento/): also snapshots an object's state, but to restore it later rather than to create a new object.

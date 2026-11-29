@@ -1,0 +1,140 @@
+---
+title: Facade
+slug: facade
+category: structural
+order: 8
+difficulty: beginner
+intent: Provide a unified, simpler interface to a set of interfaces in a subsystem, making the subsystem easier to use.
+related: [adapter, singleton, mediator, abstract-factory]
+javaPackage: dp.structural.facade
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeMovieNight from '../../../../examples/src/main/java/dp/structural/facade/BeforeMovieNight.java?raw';
+import homeTheaterFacade from '../../../../examples/src/main/java/dp/structural/facade/HomeTheaterFacade.java?raw';
+import amplifier from '../../../../examples/src/main/java/dp/structural/facade/Amplifier.java?raw';
+import projector from '../../../../examples/src/main/java/dp/structural/facade/Projector.java?raw';
+import streamingPlayer from '../../../../examples/src/main/java/dp/structural/facade/StreamingPlayer.java?raw';
+import lights from '../../../../examples/src/main/java/dp/structural/facade/Lights.java?raw';
+import theaterSession from '../../../../examples/src/main/java/dp/structural/facade/TheaterSession.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/facade/Demo.java?raw';
+
+## Intent
+
+Facade gives a complicated subsystem **one simple front door**. Clients make a single high-level call instead of learning, ordering and coordinating a dozen low-level ones. The subsystem is not hidden or removed: it is just not the first thing you have to deal with.
+
+## Problem
+
+Starting a movie at home needs the lights dimmed, the projector turned on and set to widescreen, the amplifier on, in surround mode, at a sensible volume, and the streaming player on and playing. That is eight calls across four classes, in a specific order, and the reverse sequence to shut down.
+
+If every screen that starts a movie repeats the choreography, the client code is coupled to every subsystem class, it is easy to forget a step, and any change to the setup means editing many places.
+
+## Solution
+
+Introduce a **facade class**, `HomeTheaterFacade`, that owns references to the subsystem objects and exposes the few operations clients really want: `watchMovie(title)` and `endMovie()`.
+
+1. The facade knows which subsystem objects to call and in what order.
+2. Clients talk only to the facade for everyday use.
+3. The subsystem classes know nothing about the facade, and they stay public, so an advanced user can still call `amp.setVolume(3)` directly.
+
+Unlike an [Adapter](/patterns/adapter/), the goal is not to make something fit an existing interface, but to define a new, narrower, easier one.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Facade pattern"
+  code={`classDiagram
+  class Client
+  class HomeTheaterFacade {
+    +watchMovie(movie) void
+    +endMovie() void
+  }
+  class Amplifier {
+    +on() void
+    +setVolume(level) void
+  }
+  class Projector {
+    +on() void
+    +wideScreenMode() void
+  }
+  class StreamingPlayer {
+    +play(movie) void
+    +stop() void
+  }
+  class Lights {
+    +dim(level) void
+  }
+  Client --> HomeTheaterFacade : one simple call
+  HomeTheaterFacade --> Amplifier
+  HomeTheaterFacade --> Projector
+  HomeTheaterFacade --> StreamingPlayer
+  HomeTheaterFacade --> Lights
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeMovieNight.java', code: beforeMovieNight },
+    { label: 'After: Facade', filename: 'HomeTheaterFacade.java', code: homeTheaterFacade },
+    { label: 'Subsystem: Amplifier', filename: 'Amplifier.java', code: amplifier },
+    { label: 'Subsystem: Projector', filename: 'Projector.java', code: projector },
+    { label: 'Subsystem: Player', filename: 'StreamingPlayer.java', code: streamingPlayer },
+    { label: 'Subsystem: Lights', filename: 'Lights.java', code: lights },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.facade.Demo
+```
+
+You should see the same eight subsystem calls once by hand, then once per facade call, and finally an automatic shutdown at the end of a `try` block.
+
+## Real-world Java usage
+
+- **SLF4J**: it is a facade over logging frameworks (Logback, Log4j 2, `java.util.logging`). Your code calls `LoggerFactory.getLogger(...)`, and the framework behind it can change without touching your code.
+- **`javax.faces.context.FacesContext`** (Jakarta Faces): one object fronting the request, session, application and view state.
+- **`java.net.URL.openStream()`**: a one-liner that hides the connection and protocol-handler machinery.
+- **`java.util.concurrent.Executors`**: static helpers that hide thread-pool, factory and queue wiring.
+- **Spring `JdbcTemplate`**: wraps the connection, statement, result-set and exception-handling boilerplate of JDBC behind a few methods.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Clients are decoupled from the subsystem's classes and their call order.
+- A smaller API is easier to learn, document and test.
+- One place to change when the subsystem changes.
+
+**Cons**
+
+- A facade can become a **god object** coupled to every class in the subsystem.
+- It can hide useful capabilities, tempting people to add a method for every special case.
+- It is only a convenience layer: it does not remove the underlying complexity.
+
+**When not to use**
+
+- When the subsystem is already simple, or clients really need its full power.
+- When callers need to vary the subsystem pieces independently; consider a [Mediator](/patterns/mediator/) or dependency injection.
+- Do not use it to enforce security or invariants, because the subsystem classes remain directly reachable.
+
+## Modern Java twist
+
+A facade often brackets a *lifecycle*: set things up, do work, tear things down. Make the facade session `AutoCloseable` so try-with-resources always runs the cleanup, even when an exception is thrown halfway through.
+
+<CodeTabs
+  tabs={[{ label: 'AutoCloseable session', filename: 'TheaterSession.java', code: theaterSession }]}
+/>
+
+Another modern tool is the **module system**: export only the facade package from your module and keep the subsystem packages internal, which makes the facade the only way in.
+
+## Related patterns
+
+- [Adapter](/patterns/adapter/): makes one existing interface fit another; Facade defines a new, simpler one over many classes.
+- [Singleton](/patterns/singleton/): a facade usually needs only one instance.
+- [Mediator](/patterns/mediator/): also centralizes coordination, but the colleagues know about the mediator and talk through it; subsystems do not know about the facade.
+- [Abstract Factory](/patterns/abstract-factory/): can serve as an alternative to a facade when you only need to hide how subsystem objects are created.

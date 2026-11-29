@@ -1,0 +1,153 @@
+---
+title: Observer
+slug: observer
+category: behavioral
+order: 14
+difficulty: beginner
+intent: Define a one-to-many dependency between objects so that when one object changes state, all its dependents are notified and updated automatically.
+aka: [Publish-Subscribe, Listener, Dependents]
+related: [mediator, command, strategy]
+javaPackage: dp.behavioral.observer
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeTicker from '../../../../examples/src/main/java/dp/behavioral/observer/BeforeStockTicker.java?raw';
+import observerIface from '../../../../examples/src/main/java/dp/behavioral/observer/StockObserver.java?raw';
+import ticker from '../../../../examples/src/main/java/dp/behavioral/observer/StockTicker.java?raw';
+import board from '../../../../examples/src/main/java/dp/behavioral/observer/PriceBoard.java?raw';
+import alert from '../../../../examples/src/main/java/dp/behavioral/observer/PriceAlert.java?raw';
+import beanStock from '../../../../examples/src/main/java/dp/behavioral/observer/BeanStock.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/observer/Demo.java?raw';
+
+## Intent
+
+Observer lets one object, the **subject**, announce changes to any number of other objects, the **observers**, without knowing who they are or what they do. Observers can join and leave at runtime.
+
+## Problem
+
+A stock ticker updates a price. A price board must redraw, an alert service must check a threshold, and soon a mobile app wants push notifications. The first version calls each of them directly from `setPrice`.
+
+- The ticker is welded to its consumers: every new consumer means editing the ticker.
+- Consumers cannot subscribe or unsubscribe while the program runs.
+- You cannot reuse the ticker in an app that has no price board.
+
+## Solution
+
+1. Define a small `StockObserver` interface with one callback, `onPriceChange(...)`.
+2. Let the subject (`StockTicker`) keep a list of observers with `subscribe` and `unsubscribe`.
+3. When state changes, the subject loops over the list and calls each observer.
+4. Each observer reacts in its own way: the board prints, the alert checks a threshold.
+
+The coupling is now one-directional and abstract: the subject depends only on the interface. In the code the observer list is a `CopyOnWriteArrayList`, so an observer may unsubscribe itself from inside its callback without breaking the loop.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Observer pattern"
+  code={`classDiagram
+  class StockTicker {
+    -observers List
+    -price double
+    +subscribe(observer) void
+    +unsubscribe(observer) void
+    +setPrice(newPrice) void
+  }
+  class StockObserver {
+    <<interface>>
+    +onPriceChange(symbol, oldPrice, newPrice) void
+  }
+  class PriceBoard {
+    +onPriceChange(symbol, oldPrice, newPrice) void
+  }
+  class PriceAlert {
+    +onPriceChange(symbol, oldPrice, newPrice) void
+  }
+  StockTicker o-- StockObserver : notifies
+  StockObserver <|.. PriceBoard
+  StockObserver <|.. PriceAlert
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: one price change notifies every subscriber"
+  code={`sequenceDiagram
+  participant Client
+  participant T as StockTicker
+  participant B as PriceBoard
+  participant A as PriceAlert
+  Client->>T: subscribe(board)
+  Client->>T: subscribe(alert)
+  Client->>T: setPrice(205)
+  T->>B: onPriceChange(ACME, 195, 205)
+  T->>A: onPriceChange(ACME, 195, 205)
+  Client->>T: unsubscribe(alert)
+  Client->>T: setPrice(215)
+  T->>B: onPriceChange(ACME, 205, 215)
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeStockTicker.java', code: beforeTicker },
+    { label: 'After: observer', filename: 'StockObserver.java', code: observerIface },
+    { label: 'After: subject', filename: 'StockTicker.java', code: ticker },
+    { label: 'After: board', filename: 'PriceBoard.java', code: board },
+    { label: 'After: alert', filename: 'PriceAlert.java', code: alert },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.observer.Demo
+```
+
+You should see the board and the alert react to price changes, the alert stop receiving updates after it unsubscribes, and a lambda listener on a `PropertyChangeSupport`.
+
+## Real-world Java usage
+
+- **`java.beans.PropertyChangeListener` / `PropertyChangeSupport`**: the JDK's ready-made bound-property observer.
+- **Swing and AWT listeners**: `ActionListener`, `MouseListener` and friends are observers registered with `addActionListener(...)`.
+- **`java.util.concurrent.Flow` / `SubmissionPublisher`**: the reactive-streams version of Observer with back-pressure.
+- **Spring `ApplicationEvent` and `@EventListener`**: publish an event, any number of listeners react.
+- The old `java.util.Observable` and `Observer` are deprecated since Java 9; prefer the options above.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Subject and observers are loosely coupled; either side can change independently.
+- Observers can be added or removed at runtime.
+- Supports broadcast to any number of listeners.
+
+**Cons**
+
+- Notification order is usually unspecified.
+- Forgotten subscriptions are a classic memory leak (the subject keeps the observer alive).
+- A chain of observers triggering further updates can be hard to follow and debug.
+- Synchronous notification means a slow or throwing observer affects the subject and the others.
+
+**When not to use**
+
+- When there is exactly one fixed dependent: call it directly.
+- When strict ordering or transactional behavior between receivers is required.
+- When updates cross thread or process boundaries: use a message queue or the Flow API instead.
+
+## Modern Java twist
+
+You rarely write the subscriber list by hand. `PropertyChangeSupport` keeps the list, fires only when the value really changed, and `PropertyChangeListener` has one method, so a lambda is enough as an observer.
+
+<CodeTabs
+  tabs={[{ label: 'PropertyChangeSupport', filename: 'BeanStock.java', code: beanStock }]}
+/>
+
+For asynchronous, back-pressured streams use `java.util.concurrent.Flow` with `SubmissionPublisher`.
+
+## Related patterns
+
+- [Mediator](/patterns/mediator/): also decouples components, but through a central hub that knows all of them, while Observer distributes the knowledge through subscriptions.
+- [Command](/patterns/command/): an observer callback is often just a command that the subject triggers.
+- [Strategy](/patterns/strategy/): both rely on a tiny interface; Strategy has one collaborator, Observer has many.

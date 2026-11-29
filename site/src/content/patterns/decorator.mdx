@@ -1,0 +1,142 @@
+---
+title: Decorator
+slug: decorator
+category: structural
+order: 7
+difficulty: beginner
+intent: Attach additional responsibilities to an object dynamically, giving a flexible alternative to subclassing for extending behavior.
+aka: [Wrapper]
+related: [adapter, composite, proxy, strategy]
+javaPackage: dp.structural.decorator
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeCoffee from '../../../../examples/src/main/java/dp/structural/decorator/BeforeCoffee.java?raw';
+import coffee from '../../../../examples/src/main/java/dp/structural/decorator/Coffee.java?raw';
+import espresso from '../../../../examples/src/main/java/dp/structural/decorator/Espresso.java?raw';
+import coffeeDecorator from '../../../../examples/src/main/java/dp/structural/decorator/CoffeeDecorator.java?raw';
+import milk from '../../../../examples/src/main/java/dp/structural/decorator/Milk.java?raw';
+import sugar from '../../../../examples/src/main/java/dp/structural/decorator/Sugar.java?raw';
+import whip from '../../../../examples/src/main/java/dp/structural/decorator/Whip.java?raw';
+import functionDecorators from '../../../../examples/src/main/java/dp/structural/decorator/FunctionDecorators.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/decorator/Demo.java?raw';
+
+## Intent
+
+Decorator lets you add behavior to an individual object by **wrapping** it in another object that has the same interface. Because wrappers can be stacked in any order and any number of times, you get many combinations from a few small classes.
+
+## Problem
+
+A coffee shop sells espresso with optional milk, sugar and whipped cream. Modeling every combination as a subclass gives you `EspressoWithMilk`, `EspressoWithMilkAndSugar`, `EspressoWithMilkAndSugarAndWhip`, and so on: **2^N classes for N add-ons**. A customer who wants double milk needs yet another class, and the price logic is duplicated across all of them.
+
+Inheritance is decided at compile time and applies to the whole class, but what you need is to decorate *one particular drink* at runtime.
+
+## Solution
+
+Use composition instead of inheritance:
+
+1. Define a common interface, `Coffee`, with `description()` and `cost()`.
+2. The plain drink, `Espresso`, implements it.
+3. An abstract `CoffeeDecorator` also implements `Coffee`, **holds a `Coffee`**, and forwards calls to it.
+4. Each add-on (`Milk`, `Sugar`, `Whip`) extends the decorator and adds its own piece before or after delegating.
+
+`new Whip(new Sugar(new Milk(new Espresso())))` builds the order inside out. The client only sees a `Coffee`, and each decorator only knows about the `Coffee` it wraps.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Decorator pattern"
+  code={`classDiagram
+  class Coffee {
+    <<interface>>
+    +description() String
+    +cost() double
+  }
+  class Espresso {
+    +description() String
+    +cost() double
+  }
+  class CoffeeDecorator {
+    <<abstract>>
+    #wrapped Coffee
+    +description() String
+    +cost() double
+  }
+  class Milk
+  class Sugar
+  class Whip
+  Coffee <|.. Espresso
+  Coffee <|.. CoffeeDecorator
+  CoffeeDecorator o-- Coffee : wraps
+  CoffeeDecorator <|-- Milk
+  CoffeeDecorator <|-- Sugar
+  CoffeeDecorator <|-- Whip
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeCoffee.java', code: beforeCoffee },
+    { label: 'After: Component', filename: 'Coffee.java', code: coffee },
+    { label: 'After: Concrete', filename: 'Espresso.java', code: espresso },
+    { label: 'After: Decorator', filename: 'CoffeeDecorator.java', code: coffeeDecorator },
+    { label: 'After: Milk', filename: 'Milk.java', code: milk },
+    { label: 'After: Sugar', filename: 'Sugar.java', code: sugar },
+    { label: 'After: Whip', filename: 'Whip.java', code: whip },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.decorator.Demo
+```
+
+You should see `Espresso + Milk + Sugar + Whip $3.40`, and a `Milk + Milk` order that the subclass approach could not express.
+
+## Real-world Java usage
+
+- **`java.io` streams**: `new BufferedInputStream(new GZIPInputStream(new FileInputStream(f)))` stacks buffering and decompression around a file stream. `BufferedReader`, `DataOutputStream` and `PushbackInputStream` are decorators too, all extending `FilterInputStream` / `FilterOutputStream` / `FilterReader` as their abstract decorator.
+- **`Collections.unmodifiableList`, `synchronizedList`, `checkedList`**: wrap a `List` and change one aspect of its behavior (read-only, thread-safe, type-checked) while still being a `List`.
+- **Servlet API**: `HttpServletRequestWrapper` and `HttpServletResponseWrapper` let filters adjust requests and responses.
+- **Spring**: `BeanPostProcessor`s often return a wrapped bean, and `TransactionAwareDataSourceProxy` decorates a `DataSource`.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Extend behavior at runtime without subclassing and without touching existing classes (Open/Closed).
+- Combine small, single-purpose decorators in any order and any number of times.
+- Avoids a class explosion: N decorators instead of 2^N subclasses.
+
+**Cons**
+
+- Many small, look-alike objects; stack traces and debugging get noisy.
+- Order can matter (for example "add tax" then "apply discount" is not the same as the reverse), and nothing enforces it.
+- You cannot remove a specific decorator from the middle of a stack, and identity checks (`==`, `instanceof`) see the outer wrapper only.
+
+**When not to use**
+
+- When the set of combinations is small and fixed: plain subclasses or flags are simpler.
+- When the component interface is large: every decorator must forward every method.
+- When you only swap one behavior wholesale, [Strategy](/patterns/strategy/) is usually a better fit.
+
+## Modern Java twist
+
+A decorator is really a function `Coffee -> Coffee`. With `UnaryOperator<Coffee>` and `andThen` (the same composition `Function.andThen` gives you), a recipe becomes data: a list of steps you can store, pass around and apply to any base drink.
+
+<CodeTabs
+  tabs={[{ label: 'Function composition', filename: 'FunctionDecorators.java', code: functionDecorators }]}
+/>
+
+The same trick appears all over the JDK: `Comparator.thenComparing`, `Predicate.and` / `negate`, and `Function.compose` all wrap one behavior inside another.
+
+## Related patterns
+
+- [Adapter](/patterns/adapter/): changes the interface; Decorator keeps it and adds behavior.
+- [Composite](/patterns/composite/): similar recursive structure, but Composite aggregates many children while Decorator wraps exactly one.
+- [Proxy](/patterns/proxy/): also wraps an object with the same interface, but controls access instead of adding features.
+- [Strategy](/patterns/strategy/): changes the object's guts, while Decorator changes its skin.

@@ -1,0 +1,81 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { url } from '../lib/url';
+import { CATEGORIES, getSortedPatterns } from '../lib/patterns';
+import { jdkExample } from '../lib/cheatsheet';
+
+const patterns = await getSortedPatterns();
+const label = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
+---
+
+<BaseLayout title="Cheatsheet" description="All 23 GoF design patterns in one table: intent, category, JDK example and difficulty.">
+  <div class="prose">
+    <h1>Cheatsheet</h1>
+    <p>All 23 patterns on one page. Filter by name, intent or JDK class, or by category. Use your browser's print command for a clean copy.</p>
+
+    <div class="filters no-print">
+      <label class="sr-only" for="cs-filter">Filter patterns</label>
+      <input id="cs-filter" type="search" placeholder="Filter, e.g. stream, undo, wrapper..." autocomplete="off" />
+      <button type="button" class="chip" data-cat="all" aria-pressed="true">All</button>
+      {CATEGORIES.map((c) => <button type="button" class="chip" data-cat={c.id} aria-pressed="false">{c.label}</button>)}
+    </div>
+    <p class="empty-note" id="cs-empty" hidden>No patterns match that filter.</p>
+
+    <div class="table-wrap">
+      <table class="cheatsheet" id="cs-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Pattern</th>
+            <th>Category</th>
+            <th>Intent</th>
+            <th>JDK / Spring example</th>
+            <th>Difficulty</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            patterns.map((p) => (
+              <tr data-cat={p.data.category}>
+                <td class="num">{p.data.order}</td>
+                <td><a href={url(`/patterns/${p.data.slug}/`)}><strong>{p.data.title}</strong></a></td>
+                <td><span class={`badge sm ${p.data.category}`}>{label[p.data.category]}</span></td>
+                <td>{p.data.intent}</td>
+                <td class="jdk">{jdkExample(p.data.slug)}</td>
+                <td><span class="badge diff sm">{p.data.difficulty}</span></td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const input = document.getElementById('cs-filter') as HTMLInputElement | null;
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('#cs-table tbody tr'));
+  const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('.filters .chip'));
+  const empty = document.getElementById('cs-empty');
+  let cat = 'all';
+
+  function apply() {
+    const q = (input?.value ?? '').trim().toLowerCase();
+    let shown = 0;
+    for (const row of rows) {
+      const ok = (cat === 'all' || row.dataset.cat === cat) && (!q || (row.textContent ?? '').toLowerCase().includes(q));
+      row.hidden = !ok;
+      if (ok) shown++;
+    }
+    if (empty) empty.hidden = shown !== 0;
+  }
+
+  input?.addEventListener('input', apply);
+  for (const chip of chips) {
+    chip.addEventListener('click', () => {
+      cat = chip.dataset.cat ?? 'all';
+      chips.forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+      apply();
+    });
+  }
+</script>

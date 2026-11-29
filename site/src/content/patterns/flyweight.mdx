@@ -1,0 +1,131 @@
+---
+title: Flyweight
+slug: flyweight
+category: structural
+order: 12
+difficulty: advanced
+intent: Use sharing to support large numbers of fine-grained objects efficiently.
+aka: [Cache]
+related: [singleton, composite, proxy, factory-method]
+javaPackage: dp.structural.flyweight
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeTree from '../../../../examples/src/main/java/dp/structural/flyweight/BeforeTree.java?raw';
+import treeType from '../../../../examples/src/main/java/dp/structural/flyweight/TreeType.java?raw';
+import tree from '../../../../examples/src/main/java/dp/structural/flyweight/Tree.java?raw';
+import treeFactory from '../../../../examples/src/main/java/dp/structural/flyweight/TreeFactory.java?raw';
+import concurrentTreeFactory from '../../../../examples/src/main/java/dp/structural/flyweight/ConcurrentTreeFactory.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/flyweight/Demo.java?raw';
+
+## Intent
+
+Flyweight saves memory when a program needs a huge number of similar objects. It splits each object's data into a **shared, immutable part** (intrinsic state) that is stored once, and a **small, per-object part** (extrinsic state) that the client keeps or passes in.
+
+## Problem
+
+A game draws a forest of 10,000 trees. Each `BeforeTree` stores its position, but also its species, color and a 2 KB texture. Most trees are one of just three species, so the program holds 10,000 identical textures: about **20 MB** of duplicated data, and it gets worse every time you add trees or more detailed textures.
+
+## Solution
+
+Separate what is the same from what is different:
+
+1. **Intrinsic state** (species, color, texture) does not depend on where the tree stands, and it is the same for all oaks. Move it into an immutable `TreeType` (the **Flyweight**).
+2. **Extrinsic state** (x, y) is unique per tree. Keep it in the tiny `Tree` object (the **Context**), alongside a *reference* to the shared `TreeType`.
+3. A `TreeFactory` (the **Flyweight Factory**) keeps a map of existing `TreeType`s. Clients ask it for a type, and it returns the cached one or creates it once.
+
+The demo plants the same 10,000 trees: `TreeType` objects drop from 10,000 to 3 and the texture bytes from 20,480,000 to 6,144. The price is that flyweights **must be immutable**, since many objects share them, and some data has to be passed in on each call.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Flyweight pattern"
+  code={`classDiagram
+  class TreeType {
+    <<flyweight>>
+    -species String
+    -color String
+    -texture bytes
+    +draw(x, y) String
+  }
+  class Tree {
+    -x int
+    -y int
+    +draw() String
+  }
+  class TreeFactory {
+    -cache Map
+    +get(species, color) TreeType
+  }
+  class Client
+  Tree --> TreeType : shares
+  TreeFactory o-- TreeType : pool of flyweights
+  Client --> TreeFactory : asks for a type
+  Client --> Tree : creates many
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeTree.java', code: beforeTree },
+    { label: 'After: Flyweight', filename: 'TreeType.java', code: treeType },
+    { label: 'After: Context', filename: 'Tree.java', code: tree },
+    { label: 'After: Factory', filename: 'TreeFactory.java', code: treeFactory },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.flyweight.Demo
+```
+
+You should see 10,000 texture copies (20,480,000 bytes) in the "before" forest, versus 3 shared `TreeType` objects (6,144 bytes) in the "after" forest, followed by the `Integer` cache demo.
+
+## Real-world Java usage
+
+- **`Integer.valueOf(int)`** (and `Long`, `Short`, `Byte`, `Character`): values from -128 to 127 are cached flyweights, which is why `Integer.valueOf(127) == Integer.valueOf(127)` is `true` but `1000 == 1000` boxed is usually `false`.
+- **The String pool**: string literals and `String.intern()` share one `String` object per distinct value.
+- **`java.lang.Boolean.TRUE/FALSE`**, enum constants, and `Collections.emptyList()` are shared instances.
+- **`java.util.regex.Pattern`**, thread pools and database connection pools are related ideas (reuse expensive objects), though they are not pure Flyweight, because pooled objects are handed out exclusively rather than shared at once.
+- **Swing `JTable` cell renderers**: one renderer component draws every cell, getting the cell value as extrinsic state.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Large memory savings when there are very many objects that mostly share the same data.
+- Often speeds up creation and garbage collection, since far fewer objects exist.
+- Centralizes shared data in one place.
+
+**Cons**
+
+- More complicated code: you must split intrinsic from extrinsic state and pass context around.
+- Shared objects must be **immutable** (or at least thread-safe), which limits design freedom.
+- Trades memory for CPU in some cases (looking up in the factory, recomputing or passing extrinsic data).
+
+**When not to use**
+
+- When you do not actually have a memory problem: measure first, because it is easy to over-engineer.
+- When there are few objects, or little data in common between them.
+- When objects need independent, mutable state per instance.
+
+## Modern Java twist
+
+Java records are a natural fit for flyweights (immutable, with value-based `equals`), and `ConcurrentHashMap.computeIfAbsent` makes the factory thread-safe: the creation function runs at most once per key, even when many threads ask at once.
+
+<CodeTabs
+  tabs={[{ label: 'Thread-safe factory', filename: 'ConcurrentTreeFactory.java', code: concurrentTreeFactory }]}
+/>
+
+A caution when sharing: the `TreeType` record in this example holds a `byte[]`, which is mutable and compared by identity in `equals`. That is fine here because the factory keys by name, but production code should wrap or expose arrays defensively.
+
+## Related patterns
+
+- [Singleton](/patterns/singleton/): a flyweight factory is usually a Singleton, but a Singleton has exactly one instance while Flyweight has a bounded pool of shared ones.
+- [Composite](/patterns/composite/): leaf nodes of a composite are often implemented as flyweights.
+- [Proxy](/patterns/proxy/): also manages the cost of an object, by delaying it rather than sharing it.
+- [Factory Method](/patterns/factory-method/): the flyweight factory is a specialized factory that returns cached instances.

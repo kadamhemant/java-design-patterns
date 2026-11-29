@@ -1,0 +1,152 @@
+---
+title: Strategy
+slug: strategy
+category: behavioral
+order: 13
+difficulty: beginner
+intent: Define a family of algorithms, encapsulate each one, and make them interchangeable so the algorithm can vary independently from the clients that use it.
+aka: [Policy]
+related: [state, template-method, command]
+javaPackage: dp.behavioral.strategy
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeCheckout from '../../../../examples/src/main/java/dp/behavioral/strategy/BeforeCheckout.java?raw';
+import paymentStrategy from '../../../../examples/src/main/java/dp/behavioral/strategy/PaymentStrategy.java?raw';
+import creditCard from '../../../../examples/src/main/java/dp/behavioral/strategy/CreditCardPayment.java?raw';
+import payPal from '../../../../examples/src/main/java/dp/behavioral/strategy/PayPalPayment.java?raw';
+import cart from '../../../../examples/src/main/java/dp/behavioral/strategy/ShoppingCart.java?raw';
+import lambdaStrategies from '../../../../examples/src/main/java/dp/behavioral/strategy/LambdaStrategies.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/strategy/Demo.java?raw';
+
+## Intent
+
+Strategy pulls an algorithm out of the class that uses it and puts it behind an interface. The user of the algorithm, called the **context**, holds a reference to the interface and delegates the work. You can then swap algorithms without touching the context, even while the program runs.
+
+## Problem
+
+A checkout class must support credit cards, PayPal and crypto. The first version is one `pay(method, amount)` method with an `if / else if` chain, one branch per payment method.
+
+- Adding Apple Pay means editing a class that already works, and re-testing every other branch.
+- The chain keeps growing: fees, fraud checks and country rules all want to hide in the same method.
+- You cannot choose or change the algorithm at runtime without passing strings around and branching again.
+
+## Solution
+
+1. Declare a `PaymentStrategy` interface with the one operation that varies: `pay(amount)`.
+2. Move each branch into its own class that implements the interface: `CreditCardPayment`, `PayPalPayment`.
+3. Give the context (`ShoppingCart`) a field of type `PaymentStrategy` and let it call `strategy.pay(total)`.
+4. The client picks the strategy and hands it to the context. Swapping is a setter call.
+
+The cart no longer knows which payment methods exist. New ones are new classes, so the code is open for extension and closed for modification.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Strategy pattern"
+  code={`classDiagram
+  class ShoppingCart {
+    -paymentStrategy PaymentStrategy
+    +setPaymentStrategy(strategy) void
+    +checkout() String
+  }
+  class PaymentStrategy {
+    <<interface>>
+    +pay(amount) String
+  }
+  class CreditCardPayment {
+    +pay(amount) String
+  }
+  class PayPalPayment {
+    +pay(amount) String
+  }
+  class Client
+  ShoppingCart o-- PaymentStrategy : delegates to
+  PaymentStrategy <|.. CreditCardPayment
+  PaymentStrategy <|.. PayPalPayment
+  Client ..> ShoppingCart : configures
+  Client ..> PaymentStrategy : picks one
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: the cart delegates checkout to the current strategy"
+  code={`sequenceDiagram
+  participant Client
+  participant Cart as ShoppingCart
+  participant S as PaymentStrategy
+  Client->>Cart: new ShoppingCart(creditCard)
+  Client->>Cart: checkout()
+  Cart->>S: pay(total)
+  S-->>Cart: receipt
+  Cart-->>Client: receipt
+  Client->>Cart: setPaymentStrategy(payPal)
+  Client->>Cart: checkout()
+  Cart->>S: pay(total) on the new strategy
+  S-->>Cart: receipt
+  Cart-->>Client: receipt
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeCheckout.java', code: beforeCheckout },
+    { label: 'After: interface', filename: 'PaymentStrategy.java', code: paymentStrategy },
+    { label: 'After: card', filename: 'CreditCardPayment.java', code: creditCard },
+    { label: 'After: PayPal', filename: 'PayPalPayment.java', code: payPal },
+    { label: 'After: context', filename: 'ShoppingCart.java', code: cart },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.strategy.Demo
+```
+
+You should see the cart pay by card, then by PayPal after a runtime swap, then by lambda strategies including a 10% fee wrapper.
+
+## Real-world Java usage
+
+- **`java.util.Comparator`**: `list.sort(comparator)` and `Collections.sort` are contexts, each comparator is a strategy for ordering. `Comparator.comparing(...)` builds strategies from lambdas.
+- **`java.util.concurrent.RejectedExecutionHandler`**: a `ThreadPoolExecutor` delegates "what to do when the queue is full" to a pluggable policy.
+- **`javax.crypto.Cipher` / `MessageDigest.getInstance(name)`**: pick the algorithm by name, use it through one interface.
+- **Spring**: injecting different implementations of one interface (`PasswordEncoder`, `ResourceLoader`) is Strategy driven by dependency injection.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Algorithms are isolated, individually testable and reusable.
+- Removes long conditional chains; new behavior needs no edits to existing code.
+- The algorithm can be swapped at runtime.
+
+**Cons**
+
+- More types to read than a single `if`.
+- Clients must know the strategies well enough to choose one.
+- If the strategy needs lots of context data, the interface can get wide or the context leaks its internals.
+
+**When not to use**
+
+- When you have two stable branches that will never change: an `if` is clearer.
+- When the "algorithm" is a single expression, just pass a lambda or method reference (see the twist below).
+
+## Modern Java twist
+
+When the interface has a single abstract method, every lambda or method reference is a strategy. You rarely need a named class per algorithm, strategies compose as ordinary functions (a decorating `withFee` wrapper), and a `Map` of strategies can replace the old `if / else` chain with a lookup.
+
+<CodeTabs
+  tabs={[{ label: 'Lambda strategies', filename: 'LambdaStrategies.java', code: lambdaStrategies }]}
+/>
+
+Keep a named class when the strategy has state, needs a descriptive name in logs, or has several methods.
+
+## Related patterns
+
+- [State](/patterns/state/): same structure (context plus interchangeable objects), but the object changes itself as the context moves through states. Strategies are chosen by the client and do not know about each other.
+- [Template Method](/patterns/template-method/): varies part of an algorithm through inheritance instead of composition.
+- [Command](/patterns/command/): also wraps behavior in an object, but represents a request to run later, often with undo.

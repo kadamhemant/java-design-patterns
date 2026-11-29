@@ -1,0 +1,28 @@
+---
+interface Props {
+  slug: string;
+}
+const { slug } = Astro.props;
+---
+
+<button type="button" class="progress-toggle" data-progress-toggle data-slug={slug} aria-pressed="false">
+  Mark as learned
+</button>
+
+<script>
+  import { onProgress, isLearned, toggleLearned } from '../scripts/progress';
+
+  function render() {
+    document.querySelectorAll<HTMLButtonElement>('[data-progress-toggle]').forEach((btn) => {
+      const learned = isLearned(btn.dataset.slug ?? '');
+      btn.setAttribute('aria-pressed', String(learned));
+      btn.textContent = learned ? '✓ Learned (click to undo)' : 'Mark as learned';
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-progress-toggle]');
+    if (btn?.dataset.slug) toggleLearned(btn.dataset.slug);
+  });
+  onProgress(render);
+</script>

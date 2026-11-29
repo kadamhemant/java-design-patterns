@@ -1,0 +1,132 @@
+---
+title: Proxy
+slug: proxy
+category: structural
+order: 9
+difficulty: intermediate
+intent: Provide a surrogate or placeholder for another object to control access to it.
+aka: [Surrogate]
+related: [adapter, decorator, facade, flyweight]
+javaPackage: dp.structural.proxy
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import eagerGallery from '../../../../examples/src/main/java/dp/structural/proxy/EagerGallery.java?raw';
+import image from '../../../../examples/src/main/java/dp/structural/proxy/Image.java?raw';
+import realImage from '../../../../examples/src/main/java/dp/structural/proxy/RealImage.java?raw';
+import lazyImageProxy from '../../../../examples/src/main/java/dp/structural/proxy/LazyImageProxy.java?raw';
+import loggingProxy from '../../../../examples/src/main/java/dp/structural/proxy/LoggingProxy.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/proxy/Demo.java?raw';
+
+## Intent
+
+A Proxy is a stand-in that has the **same interface** as the real object and decides *if*, *when* and *how* calls reach it. The client cannot tell the difference, which lets you add laziness, caching, access control, logging or remote access without changing the client or the real class.
+
+## Problem
+
+A photo gallery page lists hundreds of images. Each `RealImage` loads its file from disk in the constructor, so building the page loads every photo, even though the user will only look at a few. Startup is slow and memory is wasted.
+
+You cannot simply move the loading into the gallery: that would put "is it loaded yet?" bookkeeping into code that should only be about showing images.
+
+## Solution
+
+Put an object with the same interface in front of the expensive one:
+
+1. `Image` is the shared interface (the **Subject**).
+2. `RealImage` does the real, expensive work.
+3. `LazyImageProxy implements Image` and holds only the file name. On the first `display()` call it creates the `RealImage`, and every later call reuses it.
+
+This is a **virtual proxy**. The same shape gives other well-known variants: a **protection proxy** checks permissions before delegating, a **caching proxy** remembers results, a **remote proxy** hides a network call (RMI stubs, REST clients), and a **logging proxy** records each call.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Proxy pattern (virtual proxy)"
+  code={`classDiagram
+  class Image {
+    <<interface>>
+    +display() String
+  }
+  class RealImage {
+    -fileName String
+    +display() String
+  }
+  class LazyImageProxy {
+    -fileName String
+    -real RealImage
+    +display() String
+    +isLoaded() boolean
+  }
+  class Client
+  Image <|.. RealImage
+  Image <|.. LazyImageProxy
+  LazyImageProxy --> RealImage : creates on first use
+  Client --> Image : talks to the interface
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'EagerGallery.java', code: eagerGallery },
+    { label: 'After: Subject', filename: 'Image.java', code: image },
+    { label: 'After: Real subject', filename: 'RealImage.java', code: realImage },
+    { label: 'After: Proxy', filename: 'LazyImageProxy.java', code: lazyImageProxy },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.proxy.Demo
+```
+
+You should see three loads before anything is viewed in the eager version, zero loads in the proxy version until `display()` is called, and no reload on the second view.
+
+## Real-world Java usage
+
+- **Spring AOP**: `@Transactional`, `@Cacheable` and `@Async` work because Spring wraps your bean in a proxy (a JDK dynamic proxy for interfaces, or a CGLIB subclass proxy otherwise) that adds the behavior around your method.
+- **Hibernate / JPA lazy loading**: associations are replaced with proxies that run the SQL query on first access.
+- **`java.lang.reflect.Proxy`**: the JDK's built-in dynamic proxy factory.
+- **Java RMI** and gRPC / REST client stubs: remote proxies that look like local objects.
+- **`java.util.Collections.unmodifiableList`** is a protection-style proxy of sorts, blocking writes.
+- **Mockito mocks** are generated proxies.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Control access to an object without the client or the real class knowing.
+- Lazy creation saves startup time and memory (virtual proxy).
+- Cross-cutting concerns (caching, security, logging, transactions) stay out of business classes.
+
+**Cons**
+
+- One more layer and (for hand-written proxies) one more class per interface.
+- Response time can get worse: an extra hop, or a hidden "first call is slow" surprise.
+- Proxies that hide remote calls or database queries make performance problems harder to spot (the "lazy loading N+1" problem).
+
+**When not to use**
+
+- When the real object is cheap and always needed: the indirection buys nothing.
+- When you want to add *features* the caller can see and stack, that is [Decorator](/patterns/decorator/).
+- When the interface is huge and you would hand-write forwarding for every method; use a dynamic proxy instead.
+
+## Modern Java twist
+
+Hand-writing a proxy for every interface gets repetitive. `java.lang.reflect.Proxy` generates one at runtime from any interface plus an `InvocationHandler`, so a single handler can add logging, timing, retries or security checks to any object.
+
+<CodeTabs
+  tabs={[{ label: 'Dynamic proxy', filename: 'LoggingProxy.java', code: loggingProxy }]}
+/>
+
+The limits to know: JDK proxies only work for **interfaces** (frameworks such as Spring fall back to CGLIB or ByteBuddy subclasses for classes), and reflection adds a small overhead per call.
+
+## Related patterns
+
+- [Adapter](/patterns/adapter/): provides a *different* interface to the object; Proxy provides the *same* one.
+- [Decorator](/patterns/decorator/): same structure, different purpose: Decorator adds responsibilities the client chooses, Proxy controls access and usually manages the real object's lifecycle itself.
+- [Facade](/patterns/facade/): also fronts other objects, but defines a new simplified interface for many of them.
+- [Flyweight](/patterns/flyweight/): another way to cut memory cost, by sharing objects instead of delaying them.

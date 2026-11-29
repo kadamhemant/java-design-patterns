@@ -1,0 +1,143 @@
+---
+title: Bridge
+slug: bridge
+category: structural
+order: 11
+difficulty: advanced
+intent: Decouple an abstraction from its implementation so that the two can vary independently.
+aka: [Handle/Body]
+related: [adapter, strategy, abstract-factory, state]
+javaPackage: dp.structural.bridge
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeShapes from '../../../../examples/src/main/java/dp/structural/bridge/BeforeShapes.java?raw';
+import renderer from '../../../../examples/src/main/java/dp/structural/bridge/Renderer.java?raw';
+import vectorRenderer from '../../../../examples/src/main/java/dp/structural/bridge/VectorRenderer.java?raw';
+import rasterRenderer from '../../../../examples/src/main/java/dp/structural/bridge/RasterRenderer.java?raw';
+import shape from '../../../../examples/src/main/java/dp/structural/bridge/Shape.java?raw';
+import circle from '../../../../examples/src/main/java/dp/structural/bridge/Circle.java?raw';
+import rectangle from '../../../../examples/src/main/java/dp/structural/bridge/Rectangle.java?raw';
+import modernShapes from '../../../../examples/src/main/java/dp/structural/bridge/ModernShapes.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/bridge/Demo.java?raw';
+
+## Intent
+
+Bridge splits one class hierarchy that is growing in **two independent directions** into two separate hierarchies connected by composition. The "what" (the abstraction) and the "how" (the implementation) can then each be extended on their own.
+
+## Problem
+
+You have shapes (circle, square) and ways to draw them (vector, raster). Using inheritance you create `VectorCircle`, `RasterCircle`, `VectorSquare`, `RasterSquare`. Four classes is fine, but the count is a **product**: a new `Triangle` needs two more classes, and a new SVG renderer needs three more. Every new dimension multiplies the work, and the drawing code is copy-pasted between shapes.
+
+The root cause is that inheritance binds both dimensions together at compile time, in one hierarchy.
+
+## Solution
+
+Pull one dimension out into its own hierarchy and hold a reference to it instead of inheriting from it:
+
+1. `Renderer` is the **Implementor** interface with low-level operations (`circle`, `rectangle`). `VectorRenderer` and `RasterRenderer` implement it.
+2. `Shape` is the **Abstraction**: it holds a `Renderer` (this reference is the *bridge*) and exposes a high-level `draw()`.
+3. `Circle` and `Rectangle` are **Refined Abstractions**: they decide *what* to draw and delegate *how* to the renderer.
+
+2 shapes + 2 renderers = 4 classes, but now a third shape costs one class, a third renderer costs one class, and any pairing can be chosen (even swapped) at runtime.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Bridge pattern"
+  code={`classDiagram
+  class Shape {
+    <<abstract>>
+    #renderer Renderer
+    +draw() String
+  }
+  class Circle {
+    -radius double
+    +draw() String
+  }
+  class Rectangle {
+    -width double
+    -height double
+    +draw() String
+  }
+  class Renderer {
+    <<interface>>
+    +circle(radius) String
+    +rectangle(width, height) String
+  }
+  class VectorRenderer
+  class RasterRenderer
+  Shape <|-- Circle
+  Shape <|-- Rectangle
+  Shape o-- Renderer : the bridge
+  Renderer <|.. VectorRenderer
+  Renderer <|.. RasterRenderer
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeShapes.java', code: beforeShapes },
+    { label: 'After: Implementor', filename: 'Renderer.java', code: renderer },
+    { label: 'After: Vector', filename: 'VectorRenderer.java', code: vectorRenderer },
+    { label: 'After: Raster', filename: 'RasterRenderer.java', code: rasterRenderer },
+    { label: 'After: Abstraction', filename: 'Shape.java', code: shape },
+    { label: 'After: Circle', filename: 'Circle.java', code: circle },
+    { label: 'After: Rectangle', filename: 'Rectangle.java', code: rectangle },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.bridge.Demo
+```
+
+You should see all four shape and renderer pairings drawn from just two shape classes and two renderer classes.
+
+## Real-world Java usage
+
+- **JDBC**: `java.sql.Connection`, `Statement` and `ResultSet` are the abstraction your code uses; each database vendor's **driver** is the implementor. `DriverManager.getConnection(url)` picks the implementation at runtime, so your code and the drivers evolve independently.
+- **AWT**: `java.awt.Component` (abstraction) delegates to a platform-specific peer (implementor) for native rendering, so the same Java UI code runs on Windows, macOS and Linux.
+- **SLF4J / `java.util.logging`**: the `Logger` API on one side, pluggable backends (Logback, Log4j 2) on the other.
+- **Java Collections view**: `List` as an abstraction with swappable backing storage (`ArrayList`, `LinkedList`) is a looser, everyday relative.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Avoids the M x N class explosion: hierarchies grow additively.
+- Open/Closed: add new abstractions and new implementations independently.
+- Implementation can be chosen or swapped at runtime, and the client sees only the abstraction.
+
+**Cons**
+
+- More up-front design and indirection: two hierarchies and an interface where one class might do.
+- It is hard to see the right split until you have two real dimensions of variation; a wrong split is worse than none.
+- A leaky Implementor interface (too specific to one implementation) defeats the point.
+
+**When not to use**
+
+- When there is only one implementation, or one dimension of variation: use a plain class or interface.
+- When you simply need to pick an algorithm at runtime, [Strategy](/patterns/strategy/) is enough.
+- When the problem is incompatible interfaces that already exist, that is [Adapter](/patterns/adapter/).
+
+## Modern Java twist
+
+Records and sealed interfaces make refined abstractions compact, immutable values. The renderer is just another record component, so "same shape, different renderer" is a one-line copy, and the sealed `Shape` lets the compiler know the full set of shapes.
+
+<CodeTabs
+  tabs={[{ label: 'Records + sealed', filename: 'ModernShapes.java', code: modernShapes }]}
+/>
+
+When the Implementor has a single operation, a lambda or method reference can stand in for a whole implementor class.
+
+## Related patterns
+
+- [Adapter](/patterns/adapter/): makes existing, incompatible interfaces work together after the fact; Bridge is designed up front so two hierarchies can vary apart.
+- [Strategy](/patterns/strategy/): same structure (hold an interface, delegate), but Strategy swaps an algorithm while Bridge separates a whole abstraction hierarchy from an implementation hierarchy.
+- [Abstract Factory](/patterns/abstract-factory/): can create and configure the right implementor for the abstraction.
+- [State](/patterns/state/): another delegate-to-an-interface design, used to model changing behavior over time.

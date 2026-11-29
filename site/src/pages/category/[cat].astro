@@ -1,0 +1,36 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { url } from '../../lib/url';
+import { CATEGORIES, getSortedPatterns } from '../../lib/patterns';
+
+export function getStaticPaths() {
+  return CATEGORIES.map((c) => ({ params: { cat: c.id }, props: { category: c } }));
+}
+
+const { category } = Astro.props;
+const patterns = (await getSortedPatterns()).filter((p) => p.data.category === category.id);
+---
+
+<BaseLayout title={`${category.label} patterns`} description={category.blurb}>
+  <div class="prose">
+    <h1>{category.label} patterns</h1>
+    <p>{category.blurb}</p>
+    {patterns.length === 0 && <p>No pages written yet for this category.</p>}
+    <ul class="pattern-list">
+      {
+        patterns.map((p) => (
+          <li>
+            <a href={url(`/patterns/${p.data.slug}/`)}>
+              <span class="n">{p.data.order}</span>
+              <span class="t">
+                {p.data.title}
+                <span class="i">{p.data.intent}</span>
+              </span>
+              <span class="check" data-check={p.data.slug} aria-hidden="true">✓</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</BaseLayout>

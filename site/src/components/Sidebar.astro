@@ -1,0 +1,51 @@
+---
+import { getSortedPatterns, groupByCategory } from '../lib/patterns';
+import { url, stripBase } from '../lib/url';
+
+interface Props {
+  currentSlug?: string;
+}
+const { currentSlug } = Astro.props;
+const path = stripBase(Astro.url.pathname);
+const groups = groupByCategory(await getSortedPatterns());
+---
+
+<nav class="sidebar" id="sidebar" aria-label="Patterns">
+  <a class="home-link" href={url('/')} aria-current={path === '/' ? 'page' : undefined}>Home / Roadmap</a>
+  <a class="home-link" href={url('/cheatsheet/')} aria-current={path.startsWith('/cheatsheet') ? 'page' : undefined}>Cheatsheet</a>
+  <a class="home-link" href={url('/compare/')} aria-current={path.startsWith('/compare') ? 'page' : undefined}>Compare patterns</a>
+  {
+    groups.map((g) => (
+      <>
+        <h2>
+          <a href={url(`/category/${g.id}/`)}>{g.label}</a>
+        </h2>
+        <ul>
+          {g.patterns.map((p) => (
+            <li>
+              <a href={url(`/patterns/${p.data.slug}/`)} aria-current={p.data.slug === currentSlug ? 'page' : undefined}>
+                <span class="num">{p.data.order}</span>
+                <span class="label">{p.data.title}</span>
+                <span class="check" data-check={p.data.slug} aria-hidden="true">
+                  ✓
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </>
+    ))
+  }
+</nav>
+
+<script>
+  import { onProgress, readProgress } from '../scripts/progress';
+
+  function render() {
+    const done = readProgress();
+    document.querySelectorAll<HTMLElement>('[data-check]').forEach((el) => {
+      el.classList.toggle('on', done[el.dataset.check ?? ''] === true);
+    });
+  }
+  onProgress(render);
+</script>

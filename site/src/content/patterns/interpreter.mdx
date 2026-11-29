@@ -1,0 +1,165 @@
+---
+title: Interpreter
+slug: interpreter
+category: behavioral
+order: 23
+difficulty: advanced
+intent: Given a language, define a representation for its grammar along with an interpreter that uses the representation to interpret sentences in the language.
+related: [composite, visitor, flyweight]
+javaPackage: dp.behavioral.interpreter
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeEvaluator from '../../../../examples/src/main/java/dp/behavioral/interpreter/BeforeEvaluator.java?raw';
+import expression from '../../../../examples/src/main/java/dp/behavioral/interpreter/Expression.java?raw';
+import variable from '../../../../examples/src/main/java/dp/behavioral/interpreter/Variable.java?raw';
+import andExpr from '../../../../examples/src/main/java/dp/behavioral/interpreter/And.java?raw';
+import orExpr from '../../../../examples/src/main/java/dp/behavioral/interpreter/Or.java?raw';
+import notExpr from '../../../../examples/src/main/java/dp/behavioral/interpreter/Not.java?raw';
+import modernExpr from '../../../../examples/src/main/java/dp/behavioral/interpreter/ModernExpr.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/interpreter/Demo.java?raw';
+
+## Intent
+
+Interpreter turns each rule of a small language into a **class**. A sentence in that language becomes a tree of objects, and evaluating the tree is the interpretation. It suits small, stable grammars such as rule expressions, filters and search queries.
+
+## Problem
+
+You need to evaluate access rules like `admin OR (member AND NOT banned)`. A quick string-splitting evaluator handles `a AND b` and nothing else.
+
+- Every new operator (OR, NOT, parentheses) needs another special case in one method.
+- There is no structure for precedence, so results are quietly wrong (the demo shows `OR` and `NOT` misbehaving).
+- Rules cannot be built, stored or combined programmatically.
+
+## Solution
+
+1. Declare an `Expression` interface with `interpret(context)`.
+2. **Terminal** expressions are the leaves: `Variable` looks its value up in the context.
+3. **Non-terminal** expressions hold sub-expressions and combine their results: `And`, `Or`, `Not`.
+4. A sentence is a tree such as `Or(admin, And(member, Not(banned)))`. Calling `interpret` on the root evaluates the whole tree recursively.
+
+Adding a rule of the grammar means adding a class. A parser can build the tree from text; the modern version below includes a tiny one.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Interpreter pattern"
+  code={`classDiagram
+  class Expression {
+    <<interface>>
+    +interpret(context) boolean
+  }
+  class Variable {
+    -name String
+    +interpret(context) boolean
+  }
+  class And {
+    -left Expression
+    -right Expression
+    +interpret(context) boolean
+  }
+  class Or {
+    -left Expression
+    -right Expression
+    +interpret(context) boolean
+  }
+  class Not {
+    -operand Expression
+    +interpret(context) boolean
+  }
+  Expression <|.. Variable
+  Expression <|.. And
+  Expression <|.. Or
+  Expression <|.. Not
+  And o-- Expression
+  Or o-- Expression
+  Not o-- Expression
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: interpreting Or(admin, And(member, Not(banned)))"
+  code={`sequenceDiagram
+  participant Client
+  participant O as Or
+  participant A as Variable admin
+  participant N1 as And
+  participant M as Variable member
+  participant N2 as Not
+  participant B as Variable banned
+  Client->>O: interpret(context)
+  O->>A: interpret(context)
+  A-->>O: false
+  O->>N1: interpret(context)
+  N1->>M: interpret(context)
+  M-->>N1: true
+  N1->>N2: interpret(context)
+  N2->>B: interpret(context)
+  B-->>N2: false
+  N2-->>N1: true
+  N1-->>O: true
+  O-->>Client: true
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeEvaluator.java', code: beforeEvaluator },
+    { label: 'After: expression', filename: 'Expression.java', code: expression },
+    { label: 'After: variable', filename: 'Variable.java', code: variable },
+    { label: 'After: and', filename: 'And.java', code: andExpr },
+    { label: 'After: or', filename: 'Or.java', code: orExpr },
+    { label: 'After: not', filename: 'Not.java', code: notExpr },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.interpreter.Demo
+```
+
+You should see the string-hacking version give wrong answers, the expression tree evaluate the rule correctly, and a parser turning the same text into a tree of sealed records.
+
+## Real-world Java usage
+
+- **`java.util.regex.Pattern`**: compiles a regular expression into a tree of nodes that matches input.
+- **`java.text.MessageFormat` and `java.text.Format`**: interpret a small format language.
+- **Spring Expression Language (SpEL)** and **JPA Criteria / JPQL**: parse text into an expression tree and evaluate it against a context.
+- **`javax.el` (Jakarta Expression Language)** in JSP and JSF, and **`java.time.format.DateTimeFormatter`** patterns.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Grammar rules map one-to-one to classes, so the language is easy to extend.
+- Expression trees can be built, stored, inspected and combined at runtime.
+- Evaluation is a simple recursion over the tree.
+
+**Cons**
+
+- Large grammars become a pile of classes that is hard to maintain.
+- Naive tree walking is slow compared with compiled code.
+- The pattern covers the evaluation only; you still need a parser to build trees from text.
+
+**When not to use**
+
+- When the grammar is big or changes often: use a parser generator (ANTLR) or an existing expression language (SpEL).
+- When a plain `Predicate` composition (`and`, `or`, `negate`) already expresses your rules.
+
+## Modern Java twist
+
+Express the grammar as a `sealed interface` with `record` implementations, and write the evaluator as one exhaustive `switch`. Records give you a readable `toString` and `equals` for free, which makes trees easy to print and test. The file below also adds a small recursive-descent parser: one method per grammar rule, with precedence NOT, then AND, then OR.
+
+<CodeTabs
+  tabs={[{ label: 'Sealed records + parser', filename: 'ModernExpr.java', code: modernExpr }]}
+/>
+
+## Related patterns
+
+- [Composite](/patterns/composite/): the expression tree is a Composite; non-terminal expressions are the composites, terminals are the leaves.
+- [Visitor](/patterns/visitor/): evaluation, printing and optimization can be moved out of the node classes into visitors.
+- [Flyweight](/patterns/flyweight/): terminal symbols that repeat can be shared.

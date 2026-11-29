@@ -1,0 +1,135 @@
+---
+title: Adapter
+slug: adapter
+category: structural
+order: 6
+difficulty: beginner
+intent: Convert the interface of a class into another interface clients expect, so classes with incompatible interfaces can work together.
+aka: [Wrapper]
+related: [decorator, facade, proxy, bridge]
+javaPackage: dp.structural.adapter
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeCheckout from '../../../../examples/src/main/java/dp/structural/adapter/BeforeCheckout.java?raw';
+import legacyApi from '../../../../examples/src/main/java/dp/structural/adapter/LegacyPaymentApi.java?raw';
+import paymentProcessor from '../../../../examples/src/main/java/dp/structural/adapter/PaymentProcessor.java?raw';
+import legacyAdapter from '../../../../examples/src/main/java/dp/structural/adapter/LegacyPaymentAdapter.java?raw';
+import checkoutService from '../../../../examples/src/main/java/dp/structural/adapter/CheckoutService.java?raw';
+import lambdaAdapter from '../../../../examples/src/main/java/dp/structural/adapter/LambdaAdapter.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/adapter/Demo.java?raw';
+
+## Intent
+
+Adapter sits between two interfaces that do not match and translates between them. Think of a travel plug adapter: the wall socket and your laptop charger are both fine, they just do not fit, and the adapter makes them fit without modifying either one.
+
+## Problem
+
+Your shop's checkout wants to say `charge(card, cents)` and get back `true` or `false`. The payment provider you have to integrate is an old library: it wants **dollars as a double** and answers with a **numeric status code** (`0` means success, `51` means declined). You cannot edit that library.
+
+If the checkout calls it directly, the dollars-and-status-codes juggling leaks into your business code. Worse, when a second provider arrives you start branching on the provider name inside the checkout.
+
+## Solution
+
+Define the interface you *wish* you had (the **Target**, `PaymentProcessor`) and write a small class that implements it by wrapping the foreign class (the **Adaptee**, `LegacyPaymentApi`):
+
+1. The checkout depends only on `PaymentProcessor`.
+2. `LegacyPaymentAdapter implements PaymentProcessor` and holds a `LegacyPaymentApi`.
+3. Inside `charge`, it converts cents to dollars, calls the legacy method, and maps the status code to a boolean.
+
+The adaptee stays untouched and the client never learns that the legacy API exists. This is the *object adapter* form (composition). A *class adapter* would inherit from the adaptee, which Java supports only when the adaptee is a non-final class.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Adapter pattern"
+  code={`classDiagram
+  class CheckoutService {
+    +pay(card, cents) String
+  }
+  class PaymentProcessor {
+    <<interface>>
+    +charge(cardNumber, amountCents) boolean
+  }
+  class LegacyPaymentAdapter {
+    -legacy LegacyPaymentApi
+    +charge(cardNumber, amountCents) boolean
+  }
+  class LegacyPaymentApi {
+    +makePayment(cardNumber, dollars) int
+  }
+  class ModernProcessor {
+    +charge(cardNumber, amountCents) boolean
+  }
+  CheckoutService --> PaymentProcessor : uses
+  PaymentProcessor <|.. LegacyPaymentAdapter
+  PaymentProcessor <|.. ModernProcessor
+  LegacyPaymentAdapter --> LegacyPaymentApi : wraps and translates
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeCheckout.java', code: beforeCheckout },
+    { label: 'After: Target', filename: 'PaymentProcessor.java', code: paymentProcessor },
+    { label: 'After: Adapter', filename: 'LegacyPaymentAdapter.java', code: legacyAdapter },
+    { label: 'After: Client code', filename: 'CheckoutService.java', code: checkoutService },
+    { label: 'Adaptee', filename: 'LegacyPaymentApi.java', code: legacyApi },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.adapter.Demo
+```
+
+You should see the legacy API receive `$19.99` for a 1999-cent charge, the bad card come back `DECLINED`, and the modern provider plug into the exact same `CheckoutService`.
+
+## Real-world Java usage
+
+- **`java.util.Arrays.asList(T...)`**: adapts an array to the `List` interface. Writes go through to the array, and `add`/`remove` throw because an array cannot grow.
+- **`java.io.InputStreamReader`**: adapts a byte-oriented `InputStream` to the character-oriented `Reader` interface, handling the charset decoding for you.
+- **`java.io.OutputStreamWriter`**: the mirror image, `OutputStream` to `Writer`.
+- **`Collections.enumeration(Collection)` / `Enumeration.asIterator()`**: bridge the legacy `Enumeration` API and modern `Iterator`.
+- **Spring MVC `HandlerAdapter`**: lets the dispatcher invoke very different kinds of handlers (annotated controllers, `Controller` beans, functional endpoints) through one interface.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Reuse code you cannot (or do not want to) modify, such as third-party libraries and legacy modules.
+- Single Responsibility: the translation logic lives in one place, not scattered through the business code.
+- Open/Closed: add new adapters without touching the client.
+
+**Cons**
+
+- One more class (and one more indirection) per adapted type.
+- Can hide a poor fit: if the two interfaces differ a lot, the adapter grows complicated and may leak.
+- If you control both sides, it is often simpler to change the interface directly.
+
+**When not to use**
+
+- When you own the incompatible class: just refactor it.
+- When you want to *add* behavior rather than convert an interface; that is [Decorator](/patterns/decorator/) or [Proxy](/patterns/proxy/).
+- When the "adapter" would need to reach deep into the adaptee's internals; consider a [Facade](/patterns/facade/) or a redesign.
+
+## Modern Java twist
+
+If the Target interface has a **single abstract method**, a lambda is an adapter. `PaymentProcessor` is annotated `@FunctionalInterface`, so a one-off conversion needs no named class at all.
+
+<CodeTabs
+  tabs={[{ label: 'Lambda adapter', filename: 'LambdaAdapter.java', code: lambdaAdapter }]}
+/>
+
+Method references work too: `Function<String, Integer> parse = Integer::parseInt` adapts a static method to the `Function` interface. Prefer a named adapter class when the translation has state, needs tests of its own, or is shared by many callers.
+
+## Related patterns
+
+- [Decorator](/patterns/decorator/): keeps the same interface and adds behavior, while Adapter changes the interface.
+- [Facade](/patterns/facade/): defines a new, simpler interface for a whole subsystem, while Adapter makes one existing interface fit another.
+- [Proxy](/patterns/proxy/): same interface as the real object; Adapter deliberately has a different one.
+- [Bridge](/patterns/bridge/): similar structure, but designed up front to let abstraction and implementation vary, whereas Adapter is applied after the fact.

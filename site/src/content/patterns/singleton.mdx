@@ -1,0 +1,123 @@
+---
+title: Singleton
+slug: singleton
+category: creational
+order: 1
+difficulty: beginner
+intent: Ensure a class has exactly one instance and provide a global point of access to it.
+aka: [Single Instance]
+related: [factory-method, abstract-factory, facade]
+javaPackage: dp.creational.singleton
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import naiveConfig from '../../../../examples/src/main/java/dp/creational/singleton/NaiveConfig.java?raw';
+import appConfig from '../../../../examples/src/main/java/dp/creational/singleton/AppConfig.java?raw';
+import enumConfig from '../../../../examples/src/main/java/dp/creational/singleton/EnumConfig.java?raw';
+import demo from '../../../../examples/src/main/java/dp/creational/singleton/Demo.java?raw';
+
+## Intent
+
+Singleton guarantees that a class has **exactly one instance** for the whole program and gives everyone a well-known way to get it. Use it for things that are conceptually unique: the application configuration, a logging facade, a device driver.
+
+## Problem
+
+Your application has a configuration object. The UI code does `new NaiveConfig()`, a background worker does `new NaiveConfig()`, and so does the report generator. Now you have three copies:
+
+- Loading the settings (files, environment variables) is repeated three times.
+- When the UI switches `app.mode` to `production`, the worker never finds out, because it holds a different object.
+
+Nothing in the language stops callers from creating as many instances as they like, so the "one configuration" rule only exists in your head.
+
+## Solution
+
+Take creation away from callers and own it inside the class:
+
+1. Make the constructor **private**, so `new` is impossible from outside.
+2. Keep the single instance in a **private static** field.
+3. Expose a **public static** accessor, `getInstance()`, that always returns that instance.
+
+In Java the cleanest way to get lazy, thread-safe creation is the **initialization-on-demand holder idiom**: put the instance in a private nested class. The nested class is only loaded the first time `getInstance()` runs, and the JVM guarantees class initialization happens exactly once, even with many threads. No `synchronized`, no `volatile`, no double-checked locking.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Singleton pattern"
+  code={`classDiagram
+  class AppConfig {
+    -AppConfig()
+    +getInstance() AppConfig$
+    +get(key) String
+    +set(key, value) void
+  }
+  class Holder {
+    -INSTANCE AppConfig$
+  }
+  class Client
+  Holder --> AppConfig : creates the one instance
+  AppConfig ..> Holder : getInstance() reads
+  Client ..> AppConfig : AppConfig.getInstance()
+  note for AppConfig "Constructor is private: only Holder can call it"
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'NaiveConfig.java', code: naiveConfig },
+    { label: 'After', filename: 'AppConfig.java', code: appConfig },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.creational.singleton.Demo
+```
+
+You should see two different `NaiveConfig` objects drifting out of sync, then `AppConfig` printing `same object? true` with shared state.
+
+## Real-world Java usage
+
+- **`java.lang.Runtime`**: `Runtime.getRuntime()` always returns the one runtime object for the current JVM.
+- **`java.awt.Desktop`**: `Desktop.getDesktop()` returns the single desktop integration object.
+- **Spring beans**: every bean is *singleton-scoped* by default, meaning one instance per application context. Spring manages the "one instance" rule for you, so your class does not need a private constructor or a static accessor, which also makes it easy to test.
+- **`System.getLogger` / logging frameworks**: a shared logger registry is effectively a singleton.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Exactly one instance, enforced by the compiler instead of by convention.
+- Lazy creation: the cost is paid only if the object is actually used.
+- Controlled access to shared state.
+
+**Cons**
+
+- It is **global state in disguise**: any code can reach it, so hidden dependencies creep in.
+- Hard to unit test: you cannot easily swap it for a fake, and state leaks between tests.
+- Easy to get wrong when written by hand (non-thread-safe lazy initialization, serialization, reflection, multiple class loaders).
+
+**When not to use**
+
+- When you only need "one instance in practice". Create it once at startup and **pass it in** (dependency injection) instead.
+- When different callers legitimately need different configurations, for example in tests.
+- When the object holds mutable state that many threads modify without coordination.
+
+## Modern Java twist
+
+A Java `enum` with a single constant is itself a Singleton. The JVM guarantees one instance, makes creation thread-safe, and, unlike a class with a private constructor, protects against duplication through reflection and Java serialization. It is the approach recommended in *Effective Java*.
+
+<CodeTabs
+  tabs={[{ label: 'Enum singleton', filename: 'EnumConfig.java', code: enumConfig }]}
+/>
+
+Use it as `EnumConfig.INSTANCE.get("app.mode")`. The trade-offs: an enum cannot extend another class, and it is created eagerly when first referenced rather than through an explicit `getInstance()` call.
+
+## Related patterns
+
+- [Factory Method](/patterns/factory-method/): a factory is often a Singleton, and creation is the shared concern.
+- [Abstract Factory](/patterns/abstract-factory/): concrete factories are commonly implemented as Singletons.
+- [Facade](/patterns/facade/): a facade object usually needs only one instance.

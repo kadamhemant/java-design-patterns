@@ -1,0 +1,134 @@
+---
+title: Composite
+slug: composite
+category: structural
+order: 10
+difficulty: intermediate
+intent: Compose objects into tree structures to represent part-whole hierarchies, letting clients treat individual objects and compositions uniformly.
+aka: [Object Tree]
+related: [decorator, iterator, visitor, flyweight]
+javaPackage: dp.structural.composite
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeFolder from '../../../../examples/src/main/java/dp/structural/composite/BeforeFolder.java?raw';
+import fsNode from '../../../../examples/src/main/java/dp/structural/composite/FsNode.java?raw';
+import fileNode from '../../../../examples/src/main/java/dp/structural/composite/FileNode.java?raw';
+import folderNode from '../../../../examples/src/main/java/dp/structural/composite/FolderNode.java?raw';
+import fsEntry from '../../../../examples/src/main/java/dp/structural/composite/FsEntry.java?raw';
+import demo from '../../../../examples/src/main/java/dp/structural/composite/Demo.java?raw';
+
+## Intent
+
+Composite lets you build a tree out of two kinds of objects (**leaves** and **containers**) that share one interface. A client can then call `size()` on a single file or on an entire directory tree with the same line of code and does not need to know which one it has.
+
+## Problem
+
+A file system has files and folders, and folders contain files and other folders. If you model them as unrelated classes, a folder keeps two separate lists and every operation (total size, search, print, delete) needs a loop for files, a loop for sub-folders, and a recursive call for the second one.
+
+Callers must check "is this a file or a folder?" constantly, and deeper nesting or a new node type means revisiting all those branches.
+
+## Solution
+
+Give leaves and containers the same type:
+
+1. `FsNode` is the **Component** interface: `name()`, `size()`, `tree()`.
+2. `FileNode` is a **Leaf**: it answers directly.
+3. `FolderNode` is the **Composite**: it keeps a list of `FsNode` children (files or folders) and implements `size()` by asking each child and summing the answers.
+
+The recursion happens naturally because a folder asks its children through the same interface, and a child that is itself a folder does the same. Clients just call `root.size()`.
+
+A design choice worth knowing: here `add()` lives only on `FolderNode` (safe, but clients must know a node is a folder to add to it). The GoF book also shows `add()` on the component interface (uniform, but leaves must reject it).
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Composite pattern"
+  code={`classDiagram
+  class FsNode {
+    <<interface>>
+    +name() String
+    +size() long
+    +tree(indent) String
+  }
+  class FileNode {
+    -size long
+    +size() long
+  }
+  class FolderNode {
+    -children List
+    +add(child) FolderNode
+    +size() long
+  }
+  class Client
+  FsNode <|.. FileNode
+  FsNode <|.. FolderNode
+  FolderNode o-- FsNode : children 0..*
+  Client --> FsNode
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeFolder.java', code: beforeFolder },
+    { label: 'After: Component', filename: 'FsNode.java', code: fsNode },
+    { label: 'After: Leaf', filename: 'FileNode.java', code: fileNode },
+    { label: 'After: Composite', filename: 'FolderNode.java', code: folderNode },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.structural.composite.Demo
+```
+
+You should see the indented file tree with a size for every folder, and `size(file)` and `size(root)` answered by the same call.
+
+## Real-world Java usage
+
+- **AWT / Swing**: `java.awt.Container` is a `Component` that holds other `Component`s. `container.add(child)` and `container.paint(g)` recurse down the tree of buttons, panels and frames.
+- **JavaFX**: `Parent` nodes contain child `Node`s in the scene graph.
+- **`javax.swing.tree.TreeNode`** and the DOM API (`org.w3c.dom.Node`): trees where every element and its children share one interface.
+- **Jakarta Faces `UIComponent`** trees, and **Spring Security's** composite authentication providers (`ProviderManager` delegates to a list of `AuthenticationProvider`s).
+- **`java.util.Collection.addAll` of nested lists** in a loose sense, and any org chart, menu tree or expression tree you build yourself.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Clients treat single objects and whole structures the same way, which removes `instanceof` checks.
+- Open/Closed: add a new node type (a symlink, say) without changing client code.
+- Recursion is handled in one place, in the composite.
+
+**Cons**
+
+- The design can become **too general**: it is hard to restrict a composite to certain child types (a folder that only accepts images), so you end up with runtime checks.
+- The shared interface may force leaves to carry methods that do not make sense for them (`add` on a file).
+- Deep trees can overflow the stack on naive recursive operations, and parent links add cycle risks.
+
+**When not to use**
+
+- When your data is not really a tree, or is a flat list.
+- When leaves and containers have very different behaviors that you do not want to hide behind one interface.
+- When operations on the tree change often and node types are stable: a [Visitor](/patterns/visitor/) (or a pattern-matching switch over a sealed type) keeps operations out of the node classes.
+
+## Modern Java twist
+
+With Java 21 you can model a closed tree as a **sealed interface with records**: the allowed node types are listed in one place, nodes are immutable values, and an operation is a `switch` expression that the compiler checks is exhaustive, so adding a node type produces a compile error wherever you forgot to handle it.
+
+<CodeTabs
+  tabs={[{ label: 'Sealed + records', filename: 'FsEntry.java', code: fsEntry }]}
+/>
+
+The trade-off flips the classic one: adding a **new operation** is easy (write another `switch`), while adding a **new node type** touches every switch. Choose the classic Composite when you expect new node types, and sealed records when the node types are stable and operations keep growing.
+
+## Related patterns
+
+- [Decorator](/patterns/decorator/): similar recursive composition, but wraps exactly one child to add behavior, while Composite aggregates many to build a tree.
+- [Iterator](/patterns/iterator/): the usual way to walk a composite without exposing its structure.
+- [Visitor](/patterns/visitor/): lets you add operations over a composite hierarchy without changing the node classes.
+- [Flyweight](/patterns/flyweight/): leaf nodes of a composite are often shared flyweights to save memory.

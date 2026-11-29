@@ -1,0 +1,145 @@
+---
+title: Memento
+slug: memento
+category: behavioral
+order: 21
+difficulty: intermediate
+intent: Without violating encapsulation, capture and externalize an object's internal state so that the object can be restored to this state later.
+aka: [Snapshot, Token]
+related: [command, iterator, prototype]
+javaPackage: dp.behavioral.memento
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeEditor from '../../../../examples/src/main/java/dp/behavioral/memento/BeforeEditor.java?raw';
+import editor from '../../../../examples/src/main/java/dp/behavioral/memento/Editor.java?raw';
+import history from '../../../../examples/src/main/java/dp/behavioral/memento/History.java?raw';
+import recordEditor from '../../../../examples/src/main/java/dp/behavioral/memento/RecordEditor.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/memento/Demo.java?raw';
+
+## Intent
+
+Memento saves a snapshot of an object's state in a **memento** object that only the original object can read. A separate **caretaker** stores the mementos and asks the object to restore itself, without ever looking inside them.
+
+## Problem
+
+A document editor needs undo. The quick approach is to make the editor's fields public so outside code can copy them before a change and put them back afterwards.
+
+- Encapsulation is gone: anyone can now write to the editor's internals.
+- The copy is done by hand at every call site, and it is easy to forget a field. In the demo the text is saved but the cursor is not, so undo leaves the editor inconsistent.
+- If the editor's fields change, every call site that copies them breaks.
+
+## Solution
+
+1. The **originator** (`Editor`) gets two methods: `save()` returns a snapshot, `restore(snapshot)` takes one back.
+2. The snapshot type is a private nested class behind an empty `Memento` marker interface. Outsiders can hold a memento, but only the `Editor` can read its fields.
+3. The **caretaker** (`History`) calls `editor.save()` before each change, pushes the memento on a stack, and calls `editor.restore(...)` on undo.
+
+State is captured completely and consistently (text and cursor together), and the editor's internals stay private.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Memento pattern"
+  code={`classDiagram
+  class Editor {
+    -text StringBuilder
+    -cursor int
+    +type(s) void
+    +save() Memento
+    +restore(memento) void
+  }
+  class Memento {
+    <<interface>>
+  }
+  class Snapshot {
+    -text String
+    -cursor int
+  }
+  class History {
+    -snapshots Deque
+    +backup() void
+    +undo() boolean
+  }
+  Memento <|.. Snapshot
+  Editor ..> Snapshot : creates and reads
+  History o-- Memento : stores, never opens
+  History --> Editor : originator
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: backup before a change, then undo"
+  code={`sequenceDiagram
+  participant Client
+  participant H as History
+  participant E as Editor
+  Client->>H: backup()
+  H->>E: save()
+  E-->>H: memento
+  Client->>E: type(more text)
+  Client->>H: undo()
+  H->>E: restore(memento)
+  Note over E: text and cursor are back
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeEditor.java', code: beforeEditor },
+    { label: 'After: originator', filename: 'Editor.java', code: editor },
+    { label: 'After: caretaker', filename: 'History.java', code: history },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.memento.Demo
+```
+
+You should see the "before" undo leave the cursor in an impossible position, then the Memento version restoring text and cursor together, then the record version.
+
+## Real-world Java usage
+
+- **Java serialization (`java.io.Serializable`)**: writing an object to bytes and reading it back is a snapshot you can restore later (`ObjectOutputStream` / `ObjectInputStream`).
+- **`javax.swing.undo.StateEdit` / `StateEditable`**: store and restore component state for undo.
+- **JDBC savepoints (`Connection.setSavepoint`)**: mark a state in a transaction and roll back to it. Editors' "restore previous version" and game save files work the same way.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Preserves encapsulation: the state stays private to the originator.
+- Simplifies the originator; history management is delegated to the caretaker.
+- Restores complete, consistent state in one step.
+
+**Cons**
+
+- Large state means large snapshots: memory and time grow with every save.
+- The caretaker must manage the memento lifecycle (when to drop old ones).
+- In languages without fine-grained access control, hiding the memento contents takes discipline.
+
+**When not to use**
+
+- When state is huge and changes are tiny: store the inverse operation instead (Command) or use incremental diffs.
+- When the object is immutable: keep a reference to the old value, no pattern needed.
+
+## Modern Java twist
+
+A `record` makes a perfect memento: it is immutable, so a snapshot can never be altered after it is taken, it has value-based `equals`, and it costs one line. If the editor's whole state is one immutable record, `save()` can simply return the current value with no defensive copy.
+
+<CodeTabs
+  tabs={[{ label: 'Record memento', filename: 'RecordEditor.java', code: recordEditor }]}
+/>
+
+For snapshots that must survive a restart, make the record `Serializable` and write it to a file or database.
+
+## Related patterns
+
+- [Command](/patterns/command/): undo by storing the inverse operation; Memento undoes by restoring a snapshot. They are frequently used together.
+- [Iterator](/patterns/iterator/): a memento can capture an iterator's position to resume traversal.
+- [Prototype](/patterns/prototype/): cloning an object is a cheap way to produce a snapshot.

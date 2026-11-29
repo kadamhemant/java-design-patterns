@@ -1,0 +1,88 @@
+---
+import '../styles/global.css';
+import Sidebar from '../components/Sidebar.astro';
+import ProgressBar from '../components/ProgressBar.astro';
+import { url, stripBase } from '../lib/url';
+
+interface Props {
+  title: string;
+  description?: string;
+  currentSlug?: string;
+}
+const { title, description = 'Learn the 23 Gang of Four design patterns in Java.', currentSlug } = Astro.props;
+const path = stripBase(Astro.url.pathname);
+const fullTitle = title === 'Java Design Patterns' ? title : `${title} · Java Design Patterns`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <title>{fullTitle}</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>☕</text></svg>" />
+    <!-- Apply saved theme before first paint (avoids a flash). -->
+    <script is:inline>
+      try {
+        var t = localStorage.getItem('dp-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand" href={url('/')}>☕ Java Design Patterns <small>GoF</small></a>
+      <nav class="header-nav" aria-label="Site">
+        <a href={url('/')} aria-current={path === '/' ? 'page' : undefined}>Home</a>
+        <a href={url('/cheatsheet/')} aria-current={path.startsWith('/cheatsheet') ? 'page' : undefined}>Cheatsheet</a>
+        <a href={url('/compare/')} aria-current={path.startsWith('/compare') ? 'page' : undefined}>Compare</a>
+      </nav>
+      <span class="header-spacer"></span>
+      <span class="header-progress"><ProgressBar compact /></span>
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+    </header>
+    <div class="shell">
+      <Sidebar currentSlug={currentSlug} />
+      <main id="main">
+        <div class="content">
+          <slot />
+        </div>
+      </main>
+    </div>
+    <div class="scrim" id="scrim"></div>
+
+    <script>
+      const root = document.documentElement;
+
+      function effectiveDark(): boolean {
+        const t = root.dataset.theme;
+        if (t === 'dark') return true;
+        if (t === 'light') return false;
+        return window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+
+      document.getElementById('theme-toggle')?.addEventListener('click', () => {
+        const next = effectiveDark() ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try {
+          localStorage.setItem('dp-theme', next);
+        } catch {
+          /* ignore */
+        }
+      });
+
+      const menuBtn = document.getElementById('menu-btn');
+      function setNav(open: boolean) {
+        document.body.toggleAttribute('data-nav-open', open);
+        menuBtn?.setAttribute('aria-expanded', String(open));
+      }
+      menuBtn?.addEventListener('click', () => setNav(!document.body.hasAttribute('data-nav-open')));
+      document.getElementById('scrim')?.addEventListener('click', () => setNav(false));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') setNav(false);
+      });
+    </script>
+  </body>
+</html>

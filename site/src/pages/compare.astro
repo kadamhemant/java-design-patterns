@@ -1,0 +1,237 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { url } from '../lib/url';
+import { getSortedPatterns } from '../lib/patterns';
+
+const all = await getSortedPatterns();
+const title = Object.fromEntries(all.map((p) => [p.data.slug, p.data.title]));
+
+type Col = { slug: string; intent: string; structure: string; knows: string; java: string };
+type Group = { id: string; heading: string; cols: Col[]; tell: string };
+
+const groups: Group[] = [
+  {
+    id: 'adapter-decorator-proxy-facade',
+    heading: 'Adapter vs Decorator vs Proxy vs Facade',
+    cols: [
+      {
+        slug: 'adapter',
+        intent: 'Make an existing class fit the interface the client expects.',
+        structure: 'Adapter implements the target interface and wraps one adaptee that has a different interface.',
+        knows: 'Client knows only the target interface. The adapter knows the adaptee. The adaptee knows nothing.',
+        java: '`Arrays.asList(array)`, `InputStreamReader` (bytes to chars)',
+      },
+      {
+        slug: 'decorator',
+        intent: 'Add behavior to an object dynamically, without changing its interface.',
+        structure: 'Decorator implements the same interface as the component it wraps; decorators can be stacked.',
+        knows: 'Each decorator knows the component it wraps (through the shared interface). The client may build the chain.',
+        java: '`new BufferedInputStream(new GZIPInputStream(in))`, `Collections.synchronizedList`',
+      },
+      {
+        slug: 'proxy',
+        intent: 'Stand in for an object to control access to it (lazy, remote, protection, caching).',
+        structure: 'Proxy implements the same interface as the real subject and holds (or creates) a reference to it.',
+        knows: 'Client thinks it talks to the real subject. The proxy knows the real subject and decides if and when to call it.',
+        java: '`java.lang.reflect.Proxy`, Spring `@Transactional`, Hibernate lazy loading',
+      },
+      {
+        slug: 'facade',
+        intent: 'Give a simple, unified interface to a complicated subsystem.',
+        structure: 'One new class with a small API that calls many subsystem classes. It does not implement their interface.',
+        knows: 'Client knows only the facade. The facade knows many subsystem classes. The subsystem does not know the facade.',
+        java: 'SLF4J `LoggerFactory`, `Executors`, Spring `JdbcTemplate`',
+      },
+    ],
+    tell: 'Ask what happens to the interface. If it changes (you translate A into B), it is an Adapter. If it stays the same and you add features, it is a Decorator; if it stays the same and you guard or defer access, it is a Proxy. If a new, smaller interface sits in front of several classes, it is a Facade. Decorator and Proxy have identical shapes, so look at the intent: a decorator is stacked by the client to add behavior, a proxy is usually invisible and controls whether the real object is reached at all.',
+  },
+  {
+    id: 'strategy-state-template-method',
+    heading: 'Strategy vs State vs Template Method',
+    cols: [
+      {
+        slug: 'strategy',
+        intent: 'Make a family of algorithms interchangeable, chosen by the client.',
+        structure: 'Context holds a Strategy interface reference; concrete strategies implement one algorithm each. Uses composition.',
+        knows: 'Context knows the strategy interface. Strategies usually do not know the context or each other.',
+        java: '`Comparator` passed to `List.sort`, `RejectedExecutionHandler`',
+      },
+      {
+        slug: 'state',
+        intent: 'Let an object change its behavior when its internal state changes.',
+        structure: 'Context delegates to a current State object. States implement the same interface and swap themselves in.',
+        knows: 'Context knows the current state. States often know the context and the other states, because they trigger transitions.',
+        java: '`Thread.State` lifecycle, `CompletableFuture` states, Spring Statemachine',
+      },
+      {
+        slug: 'template-method',
+        intent: 'Fix the skeleton of an algorithm in a base class and let subclasses fill in steps.',
+        structure: 'Abstract class with a final template method calling abstract or hook steps. Uses inheritance.',
+        knows: 'The base class calls down into subclass steps (the "Hollywood principle"). Subclasses just implement the steps.',
+        java: '`HttpServlet.service()` calling `doGet`/`doPost`, `AbstractList`',
+      },
+    ],
+    tell: 'Strategy and State have the same shape (a context delegating to an interface), but differ in who decides. With Strategy the client picks the algorithm and it normally stays put; with State the object moves itself from state to state as events arrive. Template Method gets a similar result by inheritance instead of composition: the variation is baked in at compile time by choosing a subclass, whereas Strategy and State can be swapped at runtime.',
+  },
+  {
+    id: 'factory-method-abstract-factory-builder',
+    heading: 'Factory Method vs Abstract Factory vs Builder',
+    cols: [
+      {
+        slug: 'factory-method',
+        intent: 'Let a method (often overridden by subclasses) decide which class of product to create.',
+        structure: 'Creator declares a factory method returning a Product interface; subclasses override it. Creates one product.',
+        knows: 'Client code works with the Product interface and the creator, not the concrete product class.',
+        java: '`Collection.iterator()`, `Calendar.getInstance()`, `List.of(...)`',
+      },
+      {
+        slug: 'abstract-factory',
+        intent: 'Create whole families of related objects that must be used together.',
+        structure: 'A factory interface with several creation methods (one per product type); each concrete factory makes one consistent family.',
+        knows: 'Client knows only the factory and product interfaces, so swapping the factory swaps the entire family.',
+        java: '`DocumentBuilderFactory`, JDBC `Connection` creating `Statement`s',
+      },
+      {
+        slug: 'builder',
+        intent: 'Construct a complex object step by step, separating construction from representation.',
+        structure: 'Builder with setter-like steps and a `build()` method returning the finished (often immutable) product.',
+        knows: 'Client drives the steps (or a director does). The builder knows how to assemble the product.',
+        java: '`StringBuilder`, `HttpRequest.newBuilder()`, `ProcessBuilder`',
+      },
+    ],
+    tell: 'Count the products and ask how they are made. Factory Method returns one product in a single call, and the question is "which class?". Abstract Factory returns several related products, and the question is "which family?". Builder also returns one product, but the difficulty is not which class but the many optional parts and the order of assembly, so it hands you a step-by-step API. If you see many constructor parameters, think Builder; many parallel class hierarchies, think Abstract Factory.',
+  },
+  {
+    id: 'composite-decorator',
+    heading: 'Composite vs Decorator',
+    cols: [
+      {
+        slug: 'composite',
+        intent: 'Treat individual objects and groups of objects uniformly in a part-whole tree.',
+        structure: 'Component interface with Leaf and Composite; the composite holds a list of children (many).',
+        knows: 'The composite knows all its children through the component interface. The client treats leaf and tree alike.',
+        java: '`java.awt.Container` holding `Component`s, `org.w3c.dom.Node`',
+      },
+      {
+        slug: 'decorator',
+        intent: 'Add responsibilities to a single object dynamically by wrapping it.',
+        structure: 'Component interface with ConcreteComponent and Decorator; the decorator wraps exactly one component.',
+        knows: 'Each decorator knows the one component it wraps. The client sees one object with extra behavior.',
+        java: '`BufferedReader`, `Collections.unmodifiableList`',
+      },
+    ],
+    tell: 'Both are recursive compositions over a shared interface, so the difference is the count and the goal. A decorator wraps exactly one object and exists to add behavior; a composite holds many children and exists to aggregate them (for example summing prices over a whole tree of boxes). If you are building a tree, it is a Composite; if you are building a chain of wrappers around a single core, it is a Decorator.',
+  },
+  {
+    id: 'observer-mediator',
+    heading: 'Observer vs Mediator',
+    cols: [
+      {
+        slug: 'observer',
+        intent: 'Notify many dependents automatically when one object (the subject) changes.',
+        structure: 'Subject keeps a list of Observers and calls `update` on each one. Communication is one-to-many, one-way.',
+        knows: 'Subject knows only the observer interface. Observers know the subject (or the event) they subscribed to.',
+        java: '`PropertyChangeListener`, Swing `ActionListener`, `Flow.Publisher`',
+      },
+      {
+        slug: 'mediator',
+        intent: 'Centralize complex many-to-many communication so objects do not reference each other.',
+        structure: 'Colleagues talk only to a Mediator, which holds the coordination logic and calls the other colleagues.',
+        knows: 'Colleagues know only the mediator. The mediator knows every colleague.',
+        java: 'Spring MVC `DispatcherServlet`, a dialog controller coordinating widgets',
+      },
+    ],
+    tell: 'Observer is a broadcast: the subject does not care who listens, and the logic of "what to do about it" lives in each observer. Mediator is a hub: it knows every participant and holds the rules about who talks to whom. If you are decoupling a publisher from unknown subscribers, use Observer; if you are untangling a web of peers that all reference each other, use Mediator. The two are often combined: a mediator can be implemented as an observer of its colleagues.',
+  },
+  {
+    id: 'command-strategy',
+    heading: 'Command vs Strategy',
+    cols: [
+      {
+        slug: 'command',
+        intent: 'Turn a request into an object so it can be queued, logged, undone or passed around.',
+        structure: 'Command interface with `execute()` (and maybe `undo()`); concrete commands bind a receiver and arguments; an invoker triggers them.',
+        knows: 'Invoker knows only the command interface. The command knows its receiver and the parameters of one specific request.',
+        java: '`Runnable` / `Callable` submitted to an `ExecutorService`, Swing `Action`, `UndoableEdit`',
+      },
+      {
+        slug: 'strategy',
+        intent: 'Swap how something is done by choosing one of several interchangeable algorithms.',
+        structure: 'Strategy interface with one method; concrete strategies are algorithm variants. The context calls it synchronously.',
+        knows: 'Context knows the strategy interface. The strategy usually receives the data it needs as arguments.',
+        java: '`Comparator` in `List.sort`, `MessageDigest.getInstance(name)`',
+      },
+    ],
+    tell: 'Both reduce to "an object with one method", which is why a lambda can play either role. The difference is what the object represents. A Command is a request: an action with its parameters that you may store, queue, retry or undo later. A Strategy is a policy: a way of computing something that the context calls immediately and that is not meant to be remembered. If you need history, undo, or deferred execution, it is a Command; if you are varying an algorithm, it is a Strategy.',
+  },
+];
+
+// Render `backtick` spans as <code> (the data above is trusted, authored text).
+function inline(text: string) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+const rows: { key: keyof Col; label: string }[] = [
+  { key: 'intent', label: 'Intent' },
+  { key: 'structure', label: 'Structure' },
+  { key: 'knows', label: 'Who knows whom' },
+  { key: 'java', label: 'Typical Java example' },
+];
+---
+
+<BaseLayout title="Compare patterns" description="Side-by-side comparisons of commonly confused GoF design patterns.">
+  <div class="prose">
+    <h1>Compare patterns</h1>
+    <p>
+      Many patterns look alike in code and differ in <em>intent</em>. These tables put the commonly confused ones next
+      to each other. Each section ends with a short rule of thumb for telling them apart.
+    </p>
+    <ul class="compare-nav no-print">
+      {groups.map((g) => <li><a href={`#${g.id}`}>{g.heading}</a></li>)}
+    </ul>
+
+    {
+      groups.map((g) => (
+        <section class="compare-block" id={g.id}>
+          <h2>{g.heading}</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th />
+                  {g.cols.map((c) => (
+                    <th>
+                      <a href={url(`/patterns/${c.slug}/`)}>{title[c.slug] ?? c.slug}</a>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr>
+                    <td>{r.label}</td>
+                    {g.cols.map((c) => <td set:html={inline(c[r.key])} />)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="tell-apart">
+            <strong>How to tell them apart.</strong> {g.tell}
+          </p>
+          <p>
+            Read the pages:{' '}
+            {g.cols.map((c, i) => (
+              <>
+                {i > 0 && ', '}
+                <a href={url(`/patterns/${c.slug}/`)}>{title[c.slug] ?? c.slug}</a>
+              </>
+            ))}
+          </p>
+        </section>
+      ))
+    }
+  </div>
+</BaseLayout>

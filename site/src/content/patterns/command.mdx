@@ -1,0 +1,164 @@
+---
+title: Command
+slug: command
+category: behavioral
+order: 16
+difficulty: intermediate
+intent: Encapsulate a request as an object, letting you parameterize clients with different requests, queue or log requests, and support undoable operations.
+aka: [Action, Transaction]
+related: [memento, strategy, chain-of-responsibility]
+javaPackage: dp.behavioral.command
+---
+import Mermaid from '../../components/Mermaid.astro';
+import CodeTabs from '../../components/CodeTabs.astro';
+import beforeEditor from '../../../../examples/src/main/java/dp/behavioral/command/BeforeEditor.java?raw';
+import command from '../../../../examples/src/main/java/dp/behavioral/command/Command.java?raw';
+import textEditor from '../../../../examples/src/main/java/dp/behavioral/command/TextEditor.java?raw';
+import appendCommand from '../../../../examples/src/main/java/dp/behavioral/command/AppendCommand.java?raw';
+import deleteCommand from '../../../../examples/src/main/java/dp/behavioral/command/DeleteLastCommand.java?raw';
+import history from '../../../../examples/src/main/java/dp/behavioral/command/History.java?raw';
+import lambdaCommand from '../../../../examples/src/main/java/dp/behavioral/command/LambdaCommand.java?raw';
+import demo from '../../../../examples/src/main/java/dp/behavioral/command/Demo.java?raw';
+
+## Intent
+
+Command turns "do this" into an **object**. Because a request is now a value you can store, pass around, queue, log and reverse, features like undo/redo, macros and job queues become straightforward.
+
+## Problem
+
+A text editor has buttons and keyboard shortcuts that call methods like `append(text)` and `deleteLast(n)` directly. Once a method returns, the action is gone.
+
+- There is nothing to undo: the deleted characters vanished.
+- You cannot queue actions, replay them, or log them.
+- Bolting undo on later means touching every caller.
+
+## Solution
+
+1. Define a `Command` interface with `execute()` and `undo()`.
+2. Write one class per action (`AppendCommand`, `DeleteLastCommand`). Each holds a reference to the **receiver** (the `TextEditor`) and the data needed to run and to reverse itself. `DeleteLastCommand` stores the text it removed.
+3. An **invoker**, `History`, runs commands and pushes them on an undo stack. Undo pops one and calls `undo()`; redo does the opposite with a second stack.
+
+The invoker does not know what any command does, and the receiver does not know commands exist.
+
+## UML
+
+<Mermaid
+  caption="Class diagram of the Command pattern"
+  code={`classDiagram
+  class Command {
+    <<interface>>
+    +execute() void
+    +undo() void
+  }
+  class AppendCommand {
+    -editor TextEditor
+    -text String
+    +execute() void
+    +undo() void
+  }
+  class DeleteLastCommand {
+    -editor TextEditor
+    -removed String
+    +execute() void
+    +undo() void
+  }
+  class TextEditor {
+    +append(s) void
+    +deleteLast(n) String
+  }
+  class History {
+    -undoStack Deque
+    -redoStack Deque
+    +run(command) void
+    +undo() boolean
+    +redo() boolean
+  }
+  Command <|.. AppendCommand
+  Command <|.. DeleteLastCommand
+  AppendCommand --> TextEditor : receiver
+  DeleteLastCommand --> TextEditor : receiver
+  History o-- Command : stacks
+`}
+/>
+
+<Mermaid
+  caption="Sequence diagram: run, then undo a command"
+  code={`sequenceDiagram
+  participant Client
+  participant H as History
+  participant C as AppendCommand
+  participant E as TextEditor
+  Client->>C: new AppendCommand(editor, text)
+  Client->>H: run(command)
+  H->>C: execute()
+  C->>E: append(text)
+  H->>H: push on undo stack
+  Client->>H: undo()
+  H->>C: undo()
+  C->>E: deleteLast(length)
+`}
+/>
+
+## Java code
+
+<CodeTabs
+  tabs={[
+    { label: 'Before', filename: 'BeforeEditor.java', code: beforeEditor },
+    { label: 'After: command', filename: 'Command.java', code: command },
+    { label: 'After: receiver', filename: 'TextEditor.java', code: textEditor },
+    { label: 'After: append', filename: 'AppendCommand.java', code: appendCommand },
+    { label: 'After: delete', filename: 'DeleteLastCommand.java', code: deleteCommand },
+    { label: 'After: invoker', filename: 'History.java', code: history },
+    { label: 'Client', filename: 'Demo.java', code: demo },
+  ]}
+/>
+
+## Run it
+
+```bash
+cd examples && mvn -q compile exec:java -Dexec.mainClass=dp.behavioral.command.Demo
+```
+
+You should see text typed, deleted, then restored by undo and re-applied by redo, followed by lambda-based commands.
+
+## Real-world Java usage
+
+- **`java.lang.Runnable` and `Callable`**: the simplest commands, one `run()` method. `ExecutorService.submit(...)` is an invoker that queues them.
+- **`javax.swing.Action` / `AbstractAction`**: one object shared by a menu item, a toolbar button and a shortcut.
+- **`javax.swing.undo.UndoableEdit` and `UndoManager`**: the JDK's undo/redo stack built on Command.
+- **Spring Batch `Tasklet`, JDBC `PreparedStatement`**: a request packaged up to be executed later.
+
+## Pros / Cons / When not to use
+
+**Pros**
+
+- Decouples the object that triggers an operation from the one that performs it.
+- Enables undo/redo, queues, scheduling, logging and macros.
+- New commands do not change existing ones (open/closed).
+
+**Cons**
+
+- One small class per action can bloat the codebase (lambdas soften this).
+- Undo needs care: each command must capture enough state to reverse itself.
+- An extra layer of indirection for simple calls.
+
+**When not to use**
+
+- When you just call a method and never need undo, queueing or logging.
+- When actions are not reversible and you only need to run them once: a plain `Runnable` is enough.
+
+## Modern Java twist
+
+A command is "do this" plus "undo that", so two lambdas are enough: `new LambdaCommand(() -> editor.append("!"), () -> editor.deleteLast(1))`. When you never need undo, a `Runnable` already is a command, which is exactly how task queues and thread pools work.
+
+<CodeTabs
+  tabs={[{ label: 'Lambda command', filename: 'LambdaCommand.java', code: lambdaCommand }]}
+/>
+
+Use the full class form when a command needs its own state, validation or a readable name in logs.
+
+## Related patterns
+
+- [Memento](/patterns/memento/): an alternative way to undo. Command stores the inverse operation, Memento stores a snapshot of the state. They are often combined.
+- [Strategy](/patterns/strategy/): both wrap behavior in an object; a Command is a request with a receiver and often undo, a Strategy is an interchangeable algorithm.
+- [Chain of Responsibility](/patterns/chain-of-responsibility/): commands can be the requests handed along a chain.
